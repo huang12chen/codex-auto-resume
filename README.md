@@ -1,64 +1,47 @@
-# Codex Auto Resume for Windows
+# Codex Auto Resume
 
-<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">Simplified Chinese</a></p>
+**English** · [Simplified Chinese](README.zh-CN.md)
 
-**Resume a Codex chat after your 5-hour limit resets.** Pick a chat before bed and write the next prompt. When your quota resets, the app checks that Codex can accept work and sends your prompt to the same chat.
+Schedule a prompt to continue the same Codex chat after your 5-hour usage limit resets.
 
-For example, queue *“Continue fixing the failing tests, then run the full suite.”* If the weekly limit is still exhausted, the app waits. If delivery is unclear, it stops so you can check before sending again.
+[Download](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip) · [Install](#install) · [15-second demo](https://raw.githubusercontent.com/huang12chen/codex-auto-resume/main/assets/Codex-Auto-Resume.mp4)
 
-[Download Windows x64 ZIP · v1.0.4](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip) · [Install](#install-on-windows) · [AI install prompt](#install-with-an-ai-agent) · [Schedule a message](#schedule-a-message) · [Report an issue](https://github.com/huang12chen/codex-auto-resume/issues)
+![Resume the same Codex chat after a quota reset. The demo uses sample data.](assets/codex-auto-resume.gif)
 
-Keep your PC awake and unlocked with the assistant running in the system tray. No separate API key is required.
+<a id="install-on-windows"></a>
 
-![Choose a Codex chat and schedule a follow-up for the next quota reset](assets/codex-auto-resume.gif)
+## Install
 
-[Download the 15-second demo (MP4)](https://raw.githubusercontent.com/huang12chen/codex-auto-resume/main/assets/Codex-Auto-Resume.mp4) · Sample chat with a simulated quota reset and delivery.
+[Windows x64 ZIP](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip) · v1.0.4 · Unsigned · No API key required
 
-## Install on Windows
+1. Sign in to the Codex desktop app.
+2. Extract the entire ZIP into a new folder. Open the application starting with `Codex` next to the `resources` folder.
+3. Look for **Connected to Codex** on **Tasks**. Check your time zone in **Settings**.
 
-**Windows x64 · Portable ZIP · No Node.js or API key required.** Sign in to the Codex desktop app and open the chat you want to continue.
+<a id="install-with-an-ai-agent"></a>
 
-1. [Download the Windows x64 ZIP for v1.0.4](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip). On the [latest release page](https://github.com/huang12chen/codex-auto-resume/releases/latest), open **Assets** and choose the file ending in `Windows-x64.zip`. **Source code** contains the developer files.
-2. Right-click the ZIP in File Explorer and select **Extract All**. Choose a new folder and keep all the extracted files together.
-3. Open the extracted folder and double-click the **Application** whose name begins with `Codex`. It sits next to the `resources` folder. The executable is unsigned. If Windows blocks it, review the warning before proceeding.
-
-### Install with an AI agent
-
-<details>
-<summary>Copy a prompt for Codex or another agent with local Windows file access</summary>
-
-Paste this into an agent that can download and extract files on your PC. You can review the folder before opening the app.
+**Prefer an AI agent?** Copy this prompt.
 
 ```text
-Set up Codex Auto Resume on my Windows x64 PC.
-Use only https://api.github.com/repos/huang12chen/codex-auto-resume/releases/latest
-Select the single Windows-x64.zip asset from that stable release.
-Download it from its GitHub browser_download_url. Skip source archives.
-Verify its SHA-256 against the asset digest. Stop if missing or different.
-Extract all files to a new versioned folder under %LOCALAPPDATA%\Programs\CodexAutoResume.
-Never overwrite an existing folder or change my tasks, settings or security controls.
-Check for exactly one top-level Codex*.exe and resources\app.asar.
-Report the version, verified hash and full executable path. Leave launching the unsigned app to me.
-Do not open chats, create tasks or send messages.
+Verify and install the latest GitHub release of huang12chen/codex-auto-resume.
 ```
 
-</details>
-
-### Check the connection
-
-Look for **Connected to Codex** and your usage limits on **Tasks**. Check the time zone in **Settings**. If the timer opened first, it keeps looking for Codex. Use **Check connection** to scan again. Select `codex.exe` manually only if detection fails.
-
-The assistant uses your local Codex sign-in and cannot increase your limits. This is an independent project, unaffiliated with OpenAI.
-
-![One of three scheduled messages delivered, with the next send two seconds after the reset](assets/screenshot-en.png)
-
 ## Schedule a message
+
+Choose **New task → Scheduled message**, pick a chat and click **Use reset time**. Write your prompt and click **Create and enable**.
+
+**Running overnight?** Keep your computer awake and unlocked. The app checks quota and chat status before sending. If delivery is unclear, it pauses.
+
+![A scheduled follow-up in the original chat](assets/screenshot-en.png)
+
+<details>
+<summary>Choose a chat and schedule follow-ups</summary>
 
 Click **New task → Scheduled message**. Choose a local chat or paste its Codex deep link. The chat ID stays the same when you rename the chat or send another message. A fork or a new chat has its own ID.
 
 ![Pick a chat by name, project or ID](assets/guide-select-en.png)
 
-**To schedule two more follow-ups** after the first prompt, follow these steps.
+To send two follow-ups after your first prompt, follow these steps.
 
 1. Click **Use reset time** to fill in the reported reset plus two seconds, or enter a time yourself.
 2. Write the first instruction. Choose **+2 more**, review the follow-up message and click **Create and enable**.
@@ -68,13 +51,22 @@ Click **New task → Scheduled message**. Choose a local chat or paste its Codex
 
 **+2 more means three sends in total.** The default is one send. Choose up to ten extra follow-ups. Only the first send includes images (up to eight PNG, JPEG or WebP files). Each schedule is independent. Avoid scheduling the same follow-up twice. Pause the task if you finish early, or turn on cancellation at the weekly reset.
 
-## Watch a chat
+</details>
+
+<details>
+<summary>Watch a chat</summary>
 
 Choose **Watch** if you want the assistant to stop on an explicit completion signal from Codex. Set the duration and continuation message. Watch cannot verify work quality. Fixed-count follow-ups do not check for completion.
 
 ![Watch options, weekly cancellation and activation](assets/guide-watch-en.png)
 
-## What happens while you’re away?
+</details>
+
+<details>
+<summary>Overnight automation and troubleshooting</summary>
+
+If Codex is offline, open **Settings → Check connection**. Select `codex.exe` only if automatic detection fails. If your weekly quota is exhausted, the scheduler waits for it to recover.
+
 
 - Leave the computer awake and unlocked. Closing the window keeps the assistant in the tray. Quitting stops scheduling. Press `Ctrl + Alt + Shift + S` to pause all tasks.
 - The assistant rechecks quota and chat state before sending. The scheduled time is the earliest check. It waits for a running turn to finish. Approvals and unanswered questions need you.
@@ -85,6 +77,11 @@ Choose **Watch** if you want the assistant to stop on an explicit completion sig
 - **History** keeps the latest 500 records by default. You can filter, export or clear them. Tasks, images and history are stored under `%APPDATA%\CodexTimerAssistant`. Backups may retain old entries. The assistant does not store your Codex password or token.
 
 Codex updates can change the local interfaces. Image delivery, long sessions and Windows configurations vary. Try one short message before leaving a task unattended.
+
+</details>
+
+<details>
+<summary>Updates, removal and source builds</summary>
 
 ## Update or uninstall
 
@@ -100,4 +97,8 @@ npm test
 npm start
 ```
 
-[MIT license](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+</details>
+
+Independent of OpenAI. The demo uses simulated quota and delivery data.
+
+[MIT license](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md) · [Report an issue](https://github.com/huang12chen/codex-auto-resume/issues)

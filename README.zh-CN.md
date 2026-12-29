@@ -1,65 +1,47 @@
-# Codex 自动续跑助手 Windows 版
+# Codex 自动续跑
 
-<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
+[English](README.md) · **简体中文**
 
-**睡前安排好，等 Codex 的 5 小时额度恢复，自动在原聊天里发「继续」。**
+提前写好下一条指令。等额度恢复、聊天空闲，助手就会把它发到原来的 Codex 对话里。
 
-比如你想让 Codex 接着修测试，就选中那条聊天，写下「继续修复失败的测试，修好后跑一遍完整测试」。到点后助手会先核对额度和聊天状态。周额度仍然用尽就继续等，送达结果不明确就停下，避免重复发送。
+[下载](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip) · [安装](#安装) · [15 秒英文演示](https://raw.githubusercontent.com/huang12chen/codex-auto-resume/main/assets/Codex-Auto-Resume.mp4)
 
-[下载 Windows x64 压缩包 · v1.0.4](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip) · [安装步骤](#windows-安装) · [AI 安装指令](#让-ai-帮你安装) · [定时发送](#定时发送) · [反馈问题](https://github.com/huang12chen/codex-auto-resume/issues)
+![在原聊天中自动续发。演示使用模拟数据。](assets/codex-auto-resume-zh-CN.gif)
 
-请保持电脑唤醒且未锁屏，助手可以留在托盘运行。无需另填 API 密钥。
+<a id="windows-安装"></a>
 
-![在原聊天安排下一条指令，等额度恢复后发送](assets/codex-auto-resume-zh-CN.gif)
+## 安装
 
-[下载 15 秒英文演示视频（MP4）](https://raw.githubusercontent.com/huang12chen/codex-auto-resume/main/assets/Codex-Auto-Resume.mp4) · 图中使用示例聊天，模拟了额度刷新和消息送达。
+[Windows x64 压缩包](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip) · v1.0.4 · 暂未签名 · 无需 API 密钥
 
-## Windows 安装
+1. 登录 Codex 桌面应用。
+2. 将压缩包完整解压到新文件夹，双击 `Codex定时助手.exe`。
+3. 在 **Settings → Language** 选择简体中文，核对时区，确认任务页显示「已连接本机 Codex」。
 
-**适用于 Windows x64，解压即可使用。** 无需安装 Node.js 或填写 API 密钥。先登录 Codex 桌面应用，打开要继续的聊天。
+<a id="让-ai-帮你安装"></a>
 
-1. [直接下载 v1.0.4 Windows x64 压缩包](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip)。也可以在[最新版发布页](https://github.com/huang12chen/codex-auto-resume/releases/latest)展开 **Assets**，选择以 `Windows-x64.zip` 结尾的文件。**Source code** 是开发用的源码包。
-2. 右键点击下载的 ZIP，选择「全部解压」，解压到一个新文件夹。请保留文件夹里的全部内容。
-3. 打开解压目录，双击 **`Codex定时助手.exe`**。首次启动时界面显示 **Codex Timer Assistant**，可在 **Settings → Language** 里选「简体中文」。程序尚未签名，若 Windows 拦截，请先查看具体提示。
-
-### 让 AI 帮你安装
-
-<details>
-<summary>展开并复制安装指令，发给 Codex 或其他能操作本机文件的 AI 助手</summary>
-
-需要 AI 助手能在这台 Windows 电脑上下载和解压文件。安装完成后，你可以先检查文件夹，再自行启动程序。
+**也可以复制这句话给 AI 安装。**
 
 ```text
-请在我的 Windows x64 电脑上安装 Codex Auto Resume。
-只从以下 GitHub 接口获取最新稳定版：
-https://api.github.com/repos/huang12chen/codex-auto-resume/releases/latest
-在 assets 里找到唯一以 Windows-x64.zip 结尾的文件，
-通过该文件的 browser_download_url 下载，跳过源码包。
-对照该附件的 digest 核验 SHA-256。缺少校验值或不一致时停止。
-完整解压到 %LOCALAPPDATA%\Programs\CodexAutoResume 下以版本号命名的新文件夹。
-不要覆盖已有目录，不要更改现有任务、设置或系统安全选项。
-确认目录中有 Codex定时助手.exe 和 resources\app.asar，
-告诉我版本号、核验过的哈希值和程序完整路径。未签名程序由我自行启动。
-不要打开聊天、创建任务或发送消息。
+请校验并安装 GitHub 上 huang12chen/codex-auto-resume 的最新稳定版。
 ```
 
-</details>
-
-### 确认连接
-
-在「任务计划」看到「已连接本机 Codex」和剩余额度后，去「连接与设置」核对计划时区。先打开助手也可以，它会在后台继续搜索 Codex。点「检查连接」可立即重扫，自动查找失败时再手动选择 `codex.exe`。
-
-助手使用本机 Codex 登录状态，不能增加额度或绕过限制。本项目由第三方独立开发，与 OpenAI 无隶属关系。
-
-![首次消息已送达，下一条安排在额度刷新后两秒](assets/screenshot.png)
-
 ## 定时发送
+
+点「新建任务 → 定时发送」，选好聊天，点「使用额度刷新时间」。写好指令，点「创建并启用」。
+
+**夜间续跑**时，请保持电脑唤醒且未锁屏。周额度用尽时助手会继续等，送达不明确时会暂停，避免重复发送。
+
+![原聊天的下一次发送计划](assets/screenshot.png)
+
+<details>
+<summary>选择聊天和设置续发</summary>
 
 点「新建任务 → 定时发送」，从本机选择聊天，也可以粘贴深度链接。任务按聊天 ID 绑定，改名、继续发言都能沿用原聊天。分支和新聊天有自己的 ID。
 
 ![按名称、项目或 ID 选择本机聊天](assets/guide-select.png)
 
-**举个例子**，你想先让 Codex 修测试，估计一次额度不够，还想再续两次。使用 1.0.4 时可以这样设。
+**示例**　首次发送后，再续发两次。
 
 1. 点「使用额度刷新时间」，自动填入刷新时间加 2 秒，也可手动指定。
 2. 写好首次发送内容，选择「额外 2 次」，按需修改续发内容，点「创建并启用」。
@@ -69,13 +51,22 @@ https://api.github.com/repos/huang12chen/codex-auto-resume/releases/latest
 
 **额外 2 次就是总共发 3 次。** 默认只发一次，额外次数可选 0 到 10 次。图片只随首次消息发送，最多 8 张，支持 PNG、JPEG 和 WebP。每项定时任务独立执行，避免在同一聊天重复安排。提前完成可以暂停，也可以开启「周额度刷新后自动取消任务」。
 
-## 持续看守
+</details>
+
+<details>
+<summary>持续看守</summary>
 
 希望收到 Codex 的明确完成标记后自动停止，就用「持续看守」，设置时长和继续工作的指令。看守无法独立判断成果质量。定次续发只计算送达次数。
 
 ![看守时长、周额度取消及启用设置](assets/guide-watch.png)
 
-## 离开电脑前
+</details>
+
+<details>
+<summary>夜间续跑与常见问题</summary>
+
+连接失败时，点「连接与设置 → 检查连接」。自动查找失败后再手动选择 `codex.exe`。
+
 
 - 电脑要保持开机、唤醒且未锁屏。关闭主窗口后助手仍在托盘运行，退出助手会停止调度。按 `Ctrl + Alt + Shift + S` 暂停全部任务。
 - 到点先核对聊天和额度，实际发送可能稍晚。遇到权限请求或需本人回答的问题会等待人工处理。
@@ -86,6 +77,11 @@ https://api.github.com/repos/huang12chen/codex-auto-resume/releases/latest
 - 执行记录可筛选、导出、清空，默认保留最近 500 条。任务、图片和记录存放在 `%APPDATA%\CodexTimerAssistant`，备份可能保留旧记录。助手不保存 Codex 账户密码或令牌。
 
 Codex 更新可能改变接口。图片送达、长时间看守和不同 Windows 环境仍需实际验证，建议先试一条简单的文字消息。
+
+</details>
+
+<details>
+<summary>更新、卸载与源码运行</summary>
 
 ## 更新和卸载
 
@@ -101,4 +97,8 @@ npm test
 npm start
 ```
 
-[MIT 许可](LICENSE) · [第三方声明](THIRD-PARTY-NOTICES.md)
+</details>
+
+独立开源项目，使用你现有的 Codex 额度。演示中的额度刷新和送达为模拟。
+
+[MIT 许可](LICENSE) · [第三方声明](THIRD-PARTY-NOTICES.md) · [反馈问题](https://github.com/huang12chen/codex-auto-resume/issues)
