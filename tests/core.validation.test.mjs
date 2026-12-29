@@ -28,7 +28,7 @@ test('task state vocabulary includes queued separately from running', () => {
   assert.ok(Array.isArray(core?.TASK_STATES), 'task state contract is not implemented');
   assert.deepEqual(new Set(core.TASK_STATES), new Set([
     'scheduled', 'watching', 'running', 'waiting_quota', 'waiting_network',
-    'waiting_user', 'needs_attention', 'queued', 'paused', 'completed', 'expired',
+    'waiting_user', 'waiting_reset', 'needs_attention', 'queued', 'paused', 'completed', 'expired',
   ]));
   assert.ok(core.DEFAULT_AUTO_REPLY.includes('完成约定目标后停止'));
 });

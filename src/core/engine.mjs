@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
   ValidationError, clone, editableInput, newTask, normalizeTarget, isThreadId,
-  textField, timeField, normalizeAttachments, messageField,
+  textField, timeField, normalizeAttachments, messageField, weeklyResetAt, weeklyResetOccurred, validateRepeat, nextRepeatAt,
 } from './validation.mjs';
 
 const TERMINAL = new Set(['completed', 'expired']);
@@ -16,6 +16,12 @@ const errorText = (error) => safeText(error?.message, '连接操作失败');
 const targetKey = (threadId) => `thread:${threadId}`;
 const QUOTA_RECHECK_MS = 15000;
 const RUNNING_CHECKPOINT_MS = 60000;
+const onceKey = task => task.repeatIndex ? `once:${task.id}:${task.repeatIndex}` : `once:${task.id}`;
+const hasMore = task => (task.repeatIndex ?? 0) < (task.repeatCount ?? 0);
+const waitingReason = '本次已送达，等待新的 5 小时额度刷新时间';
+const deliveredSlot = task => task.intents.find(intent => intent.type === 'send_message' &&
+  intent.status === 'confirmed' && intent.eventKey === onceKey(task) &&
+  (task.target.type === 'fixed' ? intent.threadId === task.target.threadId : isDeepStrictEqual(intent.target, task.target)));
 function sameObservation(a, b) {
   if (!a || !b) return false;
   const { observedAt: _previousTime, ...previous } = a;
@@ -33,6 +39,7 @@ function sanitizeObservation(raw, now) {
     status: raw.status, reason: safeText(raw.reason, ''), observedAt: now,
     goalCompleted: raw.goalCompleted === true,
   };
+  if (raw.status === 'waiting_network' && raw.readingHistory === true) observation.readingHistory = true;
   if (isThreadId(raw.threadId)) observation.threadId = raw.threadId.toLowerCase();
   if (typeof raw.windowId === 'string') observation.windowId = raw.windowId.slice(0, 500);
   if (typeof raw.lastTurnId === 'string' && raw.lastTurnId.trim()) observation.lastTurnId = raw.lastTurnId.slice(0, 1000);
@@ -105,7 +112,7 @@ export class TaskEngine {
             // Re-observe only; an actual stop/question still forbids any write.
             await this.store.updateTask(task.id,{state:'watching',reason:'重新核对目标回合状态',nextAttemptAt:null,updatedAt:now});
           } else if (task.enabled && task.kind === 'once' && !TERMINAL.has(task.state) && task.state !== 'needs_attention' && task.scheduledAt < now &&
-                     !task.intents.some((intent) => intent.type === 'send_message' && intent.status !== 'cancelled')) {
+                     !task.intents.some((intent) => intent.eventKey === onceKey(task) && intent.status !== 'cancelled')) {
             await this.store.updateTask(task.id, { state: 'needs_attention', reason: '关机或退出期间错过了定时发送；请明确启用后再执行', updatedAt: now, nextAttemptAt: null });
             await this._log(task.id, 'warning', 'recovery_missed', '错过的定时任务等待手动处理');
           }
@@ -195,6 +202,7 @@ export class TaskEngine {
   async createTask(input) {
     await this._ensure();
     const task = newTask(input, this.clock.now(), this.store.readSettings());
+    if (task.cancelOnWeeklyReset) task.weeklyResetAt = weeklyResetAt(this.adapter.status?.(), this.clock.now());
     await this.store.putTask(task);
     await this._log(task.id, 'info', 'task_created', task.enabled ? '任务已启用' : '任务已保存，尚未启用');
     return this._task(task.id);
@@ -222,12 +230,33 @@ export class TaskEngine {
         if (patch.target !== undefined && task.intents.some((intent) => UNRESOLVED.has(intent.status))) throw new ValidationError('操作结果待核实时不能切换目标', 'UNRESOLVED_INTENT');
         if(attachmentPatch!==undefined&&JSON.stringify(attachmentPatch)!==JSON.stringify(task.attachments??[])&&task.intents.some(intent=>UNRESOLVED.has(intent.status)))throw new ValidationError('发送结果待核实时不能更换图片','UNRESOLVED_INTENT');
         const next = { ...task, updatedAt: now };
+        if (patch.cancelOnWeeklyReset !== undefined) {
+          if (typeof patch.cancelOnWeeklyReset !== 'boolean') throw new ValidationError('周额度刷新后取消须为布尔值');
+          next.cancelOnWeeklyReset = patch.cancelOnWeeklyReset;
+          if (!patch.cancelOnWeeklyReset) next.weeklyResetAt = null;
+          else if (!task.cancelOnWeeklyReset) next.weeklyResetAt = weeklyResetAt(this.adapter.status?.(), now);
+        }
         if (patch.title !== undefined) next.title = textField(patch.title, '任务名称', 200);
         if(attachmentPatch!==undefined)next.attachments=attachmentPatch;
         if(patch.message!==undefined)next.message=messageField(patch.message,next.attachments??[]);
         if (patch.autoReply !== undefined) next.autoReply = textField(patch.autoReply, '普通问题回复', 100000);
         if (patch.target !== undefined) next.target = normalizeTarget(patch.target);
-        if (patch.scheduledAt !== undefined) next.scheduledAt = scheduleRequest.value;
+        if (patch.repeatCount !== undefined) next.repeatCount = patch.repeatCount;
+        if (patch.repeatMessage !== undefined) next.repeatMessage = textField(patch.repeatMessage, '续发内容', 12000);
+        if ((task.repeatCount || next.repeatCount) && task.intents.some(i => i.type === 'send_message' && i.status !== 'cancelled')) {
+          if (task.target.threadId !== next.target.threadId || next.repeatCount !== task.repeatCount ||
+              (scheduleRequest && scheduleRequest.value !== task.scheduledAt)) {
+            throw new ValidationError('续发已开始，不能更换聊天、次数或执行时间');
+          }
+        }
+        if (scheduleRequest) {
+          next.scheduledAt = scheduleRequest.value;
+          // A new future schedule is an explicit instruction. A pause, an enable
+          // or a title edit alone must not clear a stop in the target chat.
+          if (task.kind === 'once' && next.target.type === 'fixed' && patch.enabled === true &&
+              next.scheduledAt > now && next.scheduledAt !== task.scheduledAt &&
+              !task.intents.some(i => i.status !== 'cancelled')) next.rescheduledAt = now;
+        }
         if (patch.cutoffAt !== undefined) next.cutoffAt = timeField(patch.cutoffAt, '截止时间', { nullable: true });
         if ((patch.cutoffAt !== undefined || scheduleRequest) && next.cutoffAt !== null &&
             ((patch.cutoffAt !== undefined && next.cutoffAt <= now) || next.cutoffAt <= next.scheduledAt)) {
@@ -245,7 +274,12 @@ export class TaskEngine {
             next.reason = patch.enabled ? '任务已明确启用，等待执行' : '任务已暂停';
           }
           next.nextAttemptAt = null;
+          if (patch.enabled && hasMore(next) && deliveredSlot(next)) {
+            next.state = 'waiting_reset';
+            next.reason = waitingReason;
+          }
         }
+        validateRepeat(next);
         messageField(next.message,next.attachments??[]);
         return next;
       };
@@ -291,14 +325,25 @@ export class TaskEngine {
         if (unresolved.length !== 1 || unresolved[0].id !== intentId || unresolved[0].status !== 'unknown' || unresolved[0].type !== 'send_message') {
           throw new ValidationError('待核实的发送记录已变化，请重新检查任务', 'UNRESOLVED_INTENT');
         }
-        return { ...current, enabled: false, state: current.kind === 'once' ? 'completed' : 'paused',
-          reason: current.kind === 'once' ? '本人确认消息已送达' : '本人确认消息已送达；看守保持暂停',
+        return { ...current, enabled: false, state: current.kind === 'once' && !hasMore(current) ? 'completed' : 'paused',
+          reason: hasMore(current) ? '本人确认消息已送达，续发已暂停' : current.kind === 'once' ? '本人确认消息已送达' : '本人确认消息已送达；看守保持暂停',
           updatedAt: now, nextAttemptAt: null, blocker: null,
           intents: current.intents.map(intent => intent.id === intentId ? { ...intent, status: 'confirmed', confirmedByUser: true, finishedAt: now } : intent) };
       });
       await this._log(id, 'info', 'delivery_confirmed_by_user', task.reason);
       return task;
     } finally { const edits = this._editing.get(id); edits?.delete(editToken); if (edits?.size === 0) this._editing.delete(id); }
+  }
+
+  async clearCompleted(preview) {
+    const versions = new Map(preview.map(({id, updatedAt}) => [id, updatedAt]));
+    await this._ensure();
+    // Recheck the preview against live data inside the same serialized write.
+    return this.store._removeMatchingTasks(task =>
+      versions.has(task.id) && versions.get(task.id) === task.updatedAt &&
+      task.state === 'completed' && !task.enabled && !hasMore(task) &&
+      !this._editing.has(task.id) && !this._deleting.has(task.id) &&
+      !task.intents.some(intent => UNRESOLVED.has(intent.status)));
   }
 
   async deleteTask(id) {
@@ -355,6 +400,20 @@ export class TaskEngine {
     });
   }
 
+  async _cancelAfterWeeklyReset(task) {
+    if (!task.cancelOnWeeklyReset || task.intents.some(intent => UNRESOLVED.has(intent.status))) return false;
+    const status = this.adapter.status?.(), now = this.clock.now();
+    if (weeklyResetOccurred(task,status,now)) {
+      await this._state(task.id,'expired','周额度已刷新，任务已自动取消',{nextAttemptAt:null}, current =>
+        current.cancelOnWeeklyReset === true && !current.intents.some(intent => UNRESOLVED.has(intent.status)));
+      return true;
+    }
+    const reset = weeklyResetAt(status,now);
+    if (task.weeklyResetAt == null && reset !== null) await this.store._editTask(task.id,current =>
+      current.cancelOnWeeklyReset && current.weeklyResetAt == null ? {...current,weeklyResetAt:reset} : current);
+    return false;
+  }
+
   async _process(id, claimed, epoch) {
     if (this._editing.has(id) || this._pausing.has(id) || this._deleting.has(id)) return;
     let task;
@@ -362,15 +421,32 @@ export class TaskEngine {
     catch (error) { if (error.code === 'TASK_NOT_FOUND') return; throw error; }
     const now = this.clock.now();
     if (!task.enabled || TERMINAL.has(task.state) || task.state === 'needs_attention') return;
-    if (task.kind === 'once' && task.scheduledAt <= now && !task.intents.some(intent => UNRESOLVED.has(intent.status)) && task.intents.some(intent => intent.status === 'confirmed' && intent.type === 'send_message' && intent.eventKey === `once:${task.id}` && JSON.stringify(intent.target) === JSON.stringify(task.target))) {
-      await this._state(id, 'completed', '目标聊天已收到对应的定时消息');
-      return;
-    }
+    if (await this._cancelAfterWeeklyReset(task)) return;
     if(task.intents.some(intent=>intent.status==='unknown')){
       await this._state(id,'needs_attention','此前发送的结果尚未核实，助手不会自动重发',{nextAttemptAt:null});return;
     }
     if (task.cutoffAt !== null && task.cutoffAt <= now) {
       await this._state(id, 'expired', '截止时间已到，助手已停止干预');
+      return;
+    }
+    // A delivered slot is never reused. Only a post-delivery official read
+    // can arm the next slot, even after a pause, restart or a delayed reset.
+    const delivered = task.kind === 'once' && deliveredSlot(task);
+    if (delivered && task.scheduledAt <= now && !task.intents.some(i => UNRESOLVED.has(i.status))) {
+      if (!hasMore(task)) {
+        await this._state(id, 'completed', '目标聊天已收到对应的定时消息');
+        return;
+      }
+      const at = nextRepeatAt(this.adapter.status?.(), now, delivered.finishedAt);
+      const sameSlot = current => !this._editing.has(id) && !this._deleting.has(id) &&
+        deliveredSlot(current)?.id === delivered.id && current.scheduledAt === task.scheduledAt;
+      if (at !== null) {
+        await this._state(id, 'scheduled', '已按新的 5 小时额度刷新时间安排续发', {
+          repeatIndex: (task.repeatIndex ?? 0) + 1, scheduledAt: at, nextAttemptAt: null, blocker: null,
+        }, sameSlot);
+      } else if (task.state !== 'waiting_reset') {
+        await this._state(id, 'waiting_reset', waitingReason, {nextAttemptAt:null}, sameSlot);
+      }
       return;
     }
     // Old ledgers may have slept until a weekly reset. A reset is an estimate,
@@ -404,8 +480,10 @@ export class TaskEngine {
       return;
     }
     if (this._editing.has(id) || this._deleting.has(id) || this._pausing.has(id)) return;
+    const observedTask = task;
     task = this.store.readTask(id);
-    if (!task || epoch !== this._epoch || !task.enabled || this.store.setting('pausedAll') || JSON.stringify(target) !== JSON.stringify(task.target)) return;
+    if (!task || epoch !== this._epoch || !task.enabled || this.store.setting('pausedAll') || !isDeepStrictEqual({ ...observedTask, nextAttemptAt: task.nextAttemptAt }, task)) return;
+    if (await this._cancelAfterWeeklyReset(task)) return;
     if (task.scheduledAt > this.clock.now() || (this._scheduleRequests.get(id)?.value ?? 0) > this.clock.now()) return;
     if (task.cutoffAt !== null && task.cutoffAt <= this.clock.now()) {
       await this._state(id, 'expired', '截止时间已到，助手已停止干预');
@@ -426,7 +504,7 @@ export class TaskEngine {
           this._editing.has(id) || this._deleting.has(id) || this._pausing.has(id) || JSON.stringify(target) !== JSON.stringify(task.target) ||
           task.scheduledAt > this.clock.now() || (this._scheduleRequests.get(id)?.value ?? 0) > this.clock.now()) return;
       if (task.kind === 'once' && queued.type === 'send_message') {
-        await this._state(id, 'completed', '目标聊天已收到对应的定时消息', { lastObservation: observation, nextAttemptAt: null, networkAttempts: 0 }, current =>
+        await this._state(id, hasMore(task) ? 'waiting_reset' : 'completed', hasMore(task) ? waitingReason : '目标聊天已收到对应的定时消息', { lastObservation: observation, nextAttemptAt: null, networkAttempts: 0 }, current =>
           epoch === this._epoch && !this.store.setting('pausedAll') && !this._editing.has(id) && !this._deleting.has(id) && !this._pausing.has(id) &&
           JSON.stringify(target) === JSON.stringify(current.target) && current.scheduledAt <= this.clock.now() && (this._scheduleRequests.get(id)?.value ?? 0) <= this.clock.now());
         return;
@@ -434,6 +512,13 @@ export class TaskEngine {
       queued = null;
     }
     if (observation.status === 'waiting_network') {
+      // Continued local indexing is positive progress, not a connection failure.
+      if (validIdentity && observation.readingHistory) {
+        if (task.state !== 'waiting_network' || task.reason !== observation.reason || task.nextAttemptAt != null || task.networkAttempts) {
+          await this._state(id,'waiting_network',observation.reason,{networkAttempts:0,nextAttemptAt:null,lastObservation:observation});
+        }
+        return;
+      }
       await this._network(id, observation.reason || '网络连接暂不可用，等待重新读取', observation);
       return;
     }
@@ -494,7 +579,10 @@ export class TaskEngine {
       questionId = question.id;
       eventKey = `${observation.threadId}:question:${questionId}`;
       message = task.autoReply;
-    } else if (task.kind === 'once') eventKey = `once:${task.id}`;
+    } else if (task.kind === 'once') {
+      eventKey = onceKey(task);
+      if (task.repeatIndex) message = task.repeatMessage;
+    }
     else if (task.blocker?.type === 'quota') eventKey = `${observation.threadId}:quota:${task.blocker.eventKey}`;
     else if (observation.lastTurnId) eventKey = `${observation.threadId}:turn:${observation.lastTurnId}`;
     else if (!task.intents.some((intent) => intent.threadId === observation.threadId && intent.status !== 'cancelled')) eventKey = `${observation.threadId}:watch_start`;
@@ -524,14 +612,16 @@ export class TaskEngine {
     if (epoch !== this._epoch || this.store.setting('pausedAll') || this._editing.has(id) || this._pausing.has(id) || this._deleting.has(id)) return;
     const intendedAt = this.clock.now();
     const imageTask=this._task(id),attachmentSource=normalizeAttachments(imageTask.attachments);
+    if (await this._cancelAfterWeeklyReset(imageTask)) return;
     const submittedImages=new Set(imageTask.kind==='watch'?imageTask.intents
       .filter(intent=>intent.type==='send_message'&&intent.threadId===observation.threadId&&['queued','confirmed','unknown'].includes(intent.status))
       .flatMap(intent=>(intent.attachments??[]).map(image=>image.id+':'+image.sha256)):[]);
-    const attachments=fields.type==='send_message'?attachmentSource.filter(image=>!submittedImages.has(image.id+':'+image.sha256)):[];
+    const attachments=fields.type==='send_message'&&!imageTask.repeatIndex?attachmentSource.filter(image=>!submittedImages.has(image.id+':'+image.sha256)):[];
     const continuation=imageTask.kind==='watch'&&fields.type==='send_message'&&!attachments.length&&!fields.message?.trim()
       ?{message:'继续完成本聊天已经确认的任务。'}:{};
     const action = {
       id: randomUUID(), taskId: id, target: clone(target), threadId: observation.threadId,
+      ...(imageTask.cancelOnWeeklyReset ? {cancelOnWeeklyReset:true,weeklyResetAt:this._task(id).weeklyResetAt} : {}),
       ...fields,...continuation,...(attachments.length?{attachments}:{}),
     };
     const saved = await this.store._editTask(id, (task) => {
@@ -548,14 +638,15 @@ export class TaskEngine {
     if (!saved.intents.some((intent) => intent.id === action.id)) return;
     const current = this._task(id);
     if (epoch !== this._epoch || this._editing.has(id) || this._pausing.has(id) || this._deleting.has(id) || !current.enabled || current.scheduledAt > this.clock.now() || (this._scheduleRequests.get(id)?.value ?? 0) > this.clock.now() ||
-        this.store.setting('pausedAll') || (current.cutoffAt !== null && current.cutoffAt <= this.clock.now())) {
+        this.store.setting('pausedAll') || weeklyResetOccurred(current,this.adapter.status?.(),this.clock.now()) || (current.cutoffAt !== null && current.cutoffAt <= this.clock.now())) {
       await this.store._editTask(id, (task) => {
-        const expired = task.enabled && task.cutoffAt !== null && task.cutoffAt <= this.clock.now();
+        const weekly = weeklyResetOccurred(task,this.adapter.status?.(),this.clock.now());
+        const expired = weekly || (task.enabled && task.cutoffAt !== null && task.cutoffAt <= this.clock.now());
         return {
           ...task, updatedAt: this.clock.now(),
           ...(task.enabled && !TERMINAL.has(task.state) ? {
             state: expired ? 'expired' : task.kind === 'once' ? 'scheduled' : 'watching',
-            enabled: !expired, reason: expired ? '截止时间已到，操作尚未发出，助手已停止干预' : '操作发出前已停止，尚未调用客户端',
+            enabled: !expired, reason: weekly ? '周额度已刷新，任务已自动取消' : expired ? '截止时间已到，操作尚未发出，助手已停止干预' : '操作发出前已停止，尚未调用客户端',
           } : {}),
           intents: task.intents.map((intent) => intent.id === action.id ? { ...intent, status: 'cancelled', finishedAt: this.clock.now() } : intent),
         };
@@ -593,6 +684,7 @@ export class TaskEngine {
       if (!task.enabled || TERMINAL.has(task.state)) return next;
       if (task.cutoffAt !== null && task.cutoffAt <= finishedAt) return { ...next, state: 'expired', enabled: false, reason: '截止时间已到；已发出操作的结果已记录', nextAttemptAt: null };
       const completed = status === 'confirmed' && task.kind === 'once' && action.type === 'send_message';
+      if (completed && hasMore(task)) return {...next,state:'waiting_reset',reason:waitingReason,nextAttemptAt:null};
       return { ...next, state: status === 'queued' ? 'queued' : completed ? 'completed' : 'watching', enabled: completed ? false : task.enabled, reason, nextAttemptAt: null };
     });
     await this._log(id, status === 'unknown' ? 'warning' : 'info', `action_${status}`, final.reason);
@@ -610,6 +702,7 @@ export class TaskEngine {
         } : intent),
       };
       if (!task.enabled || TERMINAL.has(task.state)) return next;
+      if (weeklyResetOccurred(task,this.adapter.status?.(),now)) return {...next,state:'expired',enabled:false,nextAttemptAt:null,reason:'周额度已刷新，任务已自动取消'};
       if (task.cutoffAt !== null && task.cutoffAt <= now) {
         return { ...next, state: 'expired', enabled: false, nextAttemptAt: null, reason: '截止时间已到；执行前已确认没有写入，助手已停止干预' };
       }

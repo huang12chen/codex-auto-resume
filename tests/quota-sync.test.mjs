@@ -10,6 +10,15 @@ test('quota polling runs independently of tasks, coalesces reads, and stops clea
   resolve('fresh');assert.equal(await pending,'fresh');tick();await Promise.resolve();assert.equal(reads,2);
   resolve('again');await sync.refresh();sync.stop();tick();await sync.refresh();assert.equal(reads,2);assert.equal(cancelled,true);
 });
+test('startup retries are bounded and stop after connecting, without extra healthy reads',async()=>{
+  let attempts=0,now=0,callback;
+  const sync=startQuotaSync({read:async()=>{attempts++;},connected:()=>attempts>=2,now:()=>now,
+    schedule:(cb,ms)=>{assert.equal(ms,3000);callback=cb;return 1;},cancel:()=>{}});
+  for(now=3000;now<=18000;now+=3000){callback();await new Promise(r=>setImmediate(r));}
+  assert.equal(attempts,2);
+  now=21000;callback();await new Promise(r=>setImmediate(r));assert.equal(attempts,3);
+  sync.stop();
+});
 test('quota read failures reach the error observer and manual caller',async()=>{
   let failures=0;
   const sync=startQuotaSync({read:async()=>{throw new Error('offline');},onError:()=>{failures++;},schedule:()=>1,cancel:()=>{}});

@@ -46,7 +46,10 @@
         <div class="tasks-panel glass">
           <div class="section-toolbar">
             <div class="filters" role="tablist" aria-label="筛选任务"><button class="filter selected" data-filter="all" role="tab" aria-selected="true">全部任务 <span id="all-count">0</span></button><button class="filter" data-filter="active" role="tab" aria-selected="false" title="包含已启用的等待发送、等待额度及看守任务">已启用 <span id="active-count">0</span></button><button class="filter" data-filter="attention" role="tab" aria-selected="false">需要处理 <span id="attention-count">0</span></button></div>
-            <button class="quiet-button" id="pause-all"><span data-icon="pause"></span><span id="pause-all-label">暂停全部</span></button>
+            <div class="task-tools">
+              <button class="quiet-button hidden" id="clear-completed"><span data-icon="trash"></span>清理已完成</button>
+              <button class="quiet-button" id="pause-all"><span data-icon="pause"></span><span id="pause-all-label">暂停全部</span></button>
+            </div>
           </div>
           <div id="task-list" class="task-list"></div>
           <div id="empty-state" class="empty-state">
@@ -92,20 +95,39 @@
       <p class="field-help" id="mode-help">确认消息送达后，此定时任务结束。</p>
       <label class="field"><span>任务名称</span><input id="task-title" maxlength="120" placeholder="例如：今晚完善项目" required></label>
       <div class="field"><span>目标聊天</span></div>
-      <div id="target-fixed"><p id="legacy-target-note" class="field-help hidden">旧任务使用当前页面；保存修改前，请选择固定聊天。取消不会改变原任务。</p><details class="thread-picker" id="thread-picker" open><summary>从本机聊天中选择</summary><input id="thread-search" placeholder="搜索聊天名称" aria-label="搜索聊天"><div id="thread-options" class="thread-options"></div></details><p id="selected-thread" class="field-help hidden"></p><div class="inline-field"><input id="thread-link" placeholder="粘贴 Codex 聊天深度链接" aria-label="聊天深度链接"><button type="button" class="secondary" id="paste-link">粘贴</button></div><p class="field-help">在 Codex 聊天菜单中选择“复制 → 复制深度链接”。</p><button type="button" class="text-button" id="preview-thread">打开聊天核对<span data-icon="arrow-up-right"></span></button></div>
+      <div id="target-fixed"><p id="legacy-target-note" class="field-help hidden">旧任务使用当前页面；保存修改前，请选择固定聊天。取消不会改变原任务。</p><details class="thread-picker" id="thread-picker" open><summary>从本机聊天中选择</summary><input id="thread-search" placeholder="搜索聊天名称、项目或 ID" aria-label="搜索聊天"><div id="thread-options" class="thread-options"></div></details><p id="selected-thread" class="field-help hidden"></p><div class="inline-field"><input id="thread-link" placeholder="粘贴 Codex 聊天深度链接" aria-label="聊天深度链接"><button type="button" class="secondary" id="paste-link">粘贴</button></div><p class="field-help">在 Codex 聊天菜单中选择“复制 → 复制深度链接”。</p><button type="button" class="text-button" id="preview-thread">打开聊天核对<span data-icon="arrow-up-right"></span></button></div>
       <div class="two-fields"><label class="field"><span id="schedule-label">执行时间</span><input type="datetime-local" id="scheduled-at" step="1" required></label><label class="field hidden" id="cutoff-field"><span>结束看守时间</span><input type="datetime-local" id="cutoff-at" step="1"></label></div>
-      <div class="schedule-shortcuts"><button type="button" class="secondary" id="use-quota-reset">使用额度刷新时间</button><label class="check-row"><input type="checkbox" id="quota-delay" checked><span>延后1分钟</span></label></div>
+      <div class="schedule-shortcuts"><button type="button" class="secondary" id="use-quota-reset"><span data-icon="refresh-cw"></span>使用额度刷新时间</button></div>
       <p class="field-help" id="schedule-help">到点核对额度，尚未恢复会继续等待。</p>
       <p class="field-help" id="zone-label"></p>
       <label class="field"><span id="message-label">发送内容</span><textarea id="task-message" rows="3" maxlength="12000" placeholder="继续完成本聊天已经确认的任务。"></textarea></label>
+      <section id="repeat-options">
+        <div class="task-option">
+          <span id="repeat-label">每次 5 小时额度刷新后续发</span>
+          <div class="repeat-stepper" role="group" aria-labelledby="repeat-label">
+            <button type="button" id="repeat-less" aria-label="减少续发次数"><span data-icon="minus"></span></button>
+            <input type="hidden" id="repeat-count" value="0">
+            <output id="repeat-value" aria-live="polite"></output>
+            <button type="button" id="repeat-more" aria-label="增加续发次数"><span data-icon="plus"></span></button>
+          </div>
+        </div>
+        <div id="repeat-details" class="hidden">
+          <p id="repeat-summary" class="field-help" aria-live="polite"></p>
+          <label class="field"><span>续发内容</span><textarea id="repeat-message" rows="2" maxlength="12000"></textarea></label>
+        </div>
+      </section>
       <section id="image-input" class="image-input" aria-label="任务图片" aria-describedby="image-help">
         <div class="image-toolbar"><span>图片 <span id="image-count">0 / 8</span></span><button type="button" class="secondary" id="choose-images">添加图片</button></div>
         <input id="image-files" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple hidden>
         <p class="field-help" id="image-help">可拖入或粘贴 PNG、JPEG、WebP；每张10 MiB，合计32 MiB。</p>
         <div id="image-list" class="image-list"></div><p id="image-status" class="field-help" role="status" aria-live="polite"></p>
       </section>
-      <div id="watch-options" class="watch-options hidden"><label class="check-row"><input type="checkbox" id="auto-answer"><span>自动回复普通方案选择</span></label><p class="field-help" id="auto-answer-help">仅处理可以明确识别的普通问题。</p><textarea id="auto-reply" rows="3" maxlength="12000" aria-label="选择题回复模板"></textarea><label class="check-row"><input type="checkbox" id="unlimited-watch"><span>不限看守时长，直到目标完成或手动停止</span></label></div>
-      <label class="check-row enable-row"><input type="checkbox" id="enable-task" checked><span>保存后启用任务</span></label><div id="form-error" class="form-error hidden" role="alert"></div>
+      <div id="watch-options" class="watch-options hidden"><label class="task-option"><span>自动回复普通方案选择</span><input type="checkbox" class="switch" role="switch" id="auto-answer"></label><p class="field-help" id="auto-answer-help">仅处理可以明确识别的普通问题。</p><textarea id="auto-reply" rows="3" maxlength="12000" aria-label="选择题回复模板"></textarea><label class="task-option"><span>不限看守时长，直到目标完成或手动停止</span><input type="checkbox" class="switch" role="switch" id="unlimited-watch"></label></div>
+      <div class="task-options">
+        <label class="task-option"><span>周额度刷新后自动取消任务</span><input type="checkbox" class="switch" role="switch" id="cancel-weekly-reset"></label>
+        <label class="task-option"><span>保存后启用任务</span><input type="checkbox" class="switch" role="switch" id="enable-task" checked></label>
+      </div>
+      <div id="form-error" class="form-error hidden" role="alert"></div>
     </div>
     <div class="dialog-footer"><button type="button" class="secondary" id="cancel-dialog">取消</button><button type="submit" class="primary" id="save-task">保存任务</button></div>
   </form>

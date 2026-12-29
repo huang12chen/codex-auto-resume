@@ -12,6 +12,128 @@ const THREAD = '019a8421-7acf-7001-89ab-123456789abc';
 const OTHER = '019a8421-7acf-7001-89ab-123456789def';
 const TARGET = { type: 'fixed', link: `codex://threads/${THREAD}` };
 const NOW = 1793000000000;
+
+test('two extra sends wait for new official five-hour resets, including late data and restarts', async t => {
+  const h = await setup(t);
+  const first = NOW + 18000000, second = first + 18010000;
+  let reset = NOW - 2000, readAt = NOW;
+  h.adapter.status = () => ({connected:true,quota:{readAt,
+    primary:{windowDurationMins:10080,resetAt:NOW+604800000},
+    secondary:{windowDurationMins:300,resetAt:reset}}});
+  h.respond({status:'queued'});
+  const task = await h.create({kind:'once',scheduledAt:NOW,repeatCount:2,repeatMessage:'Continue'});
+  await h.engine.tick();
+  h.advance(5000);
+  h.observe({threadId:THREAD,status:'active',lastTurnId:'manual',acceptedMessageIds:[OTHER]});
+  await h.engine.tick();
+  assert.equal(h.task(task.id).state,'queued');
+  h.observe({threadId:THREAD,status:'active',acceptedMessageIds:[h.actions[0].id]});
+  await h.engine.tick();
+  assert.equal(h.task(task.id).state,'waiting_reset');
+  const restarted = new core.TaskEngine({store:new core.TaskStore(h.dir),adapter:h.adapter,clock:h.clock});
+  const current = () => restarted.snapshot().tasks[0];
+  await restarted.recheckQuota();
+  assert.equal(current().state,'waiting_reset');
+  reset=null;readAt=h.clock.now();await restarted.tick();
+  assert.equal(current().state,'waiting_reset');
+  reset=first;h.advance(50000);await restarted.tick();
+  assert.equal(current().state,'waiting_reset');
+  readAt=h.clock.now();await restarted.tick();
+  assert.equal(current().scheduledAt,first+2000);
+  h.advance(first+1999-h.clock.now());await restarted.tick();
+  assert.equal(h.actions.length,1);
+  h.advance(1);await restarted.tick();
+  assert.equal(current().state,'running');
+  h.observe({threadId:THREAD,status:'turn_completed',lastTurnId:'user-typed-more'});
+  h.respond({status:'confirmed',threadId:THREAD});
+  await restarted.tick();
+  assert.equal(current().state,'waiting_reset');
+  h.advance(1000);readAt=h.clock.now();await restarted.tick();
+  assert.equal(h.actions.length,2);
+  reset=second;await restarted.tick();
+  assert.equal(current().scheduledAt,second+2000);
+  h.advance(second+2000-h.clock.now());await restarted.tick();await restarted.tick();
+  assert.equal(current().state,'completed');
+  assert.deepEqual(h.actions.map(a=>a.message),['继续完成目标','Continue','Continue']);
+  assert.equal(new Set(h.actions.map(a=>a.eventKey)).size,3);
+  assert.ok(h.actions.every(a=>a.threadId===THREAD));
+});
+
+test('repeat plans are bounded, fixed-chat only and keep the weekly stop rule while waiting', async t => {
+  const h=await setup(t);
+  const plan={kind:'once',scheduledAt:NOW,repeatCount:1,repeatMessage:'Continue',cancelOnWeeklyReset:true};
+  for (const repeatCount of [-1,1.5,11,'2']) await assert.rejects(h.create({...plan,repeatCount}));
+  await assert.rejects(h.create({...plan,kind:'watch'}));
+  await assert.rejects(h.create({...plan,target:{type:'current',windowId:'one',confirmedThreadId:THREAD}}));
+  let reset=NOW+5000;
+  h.adapter.status=()=>({connected:true,quota:{readAt:h.clock.now(),secondary:{windowDurationMins:10080,resetAt:reset}}});
+  const task=await h.create(plan);
+  await h.engine.tick();
+  await h.engine.pauseTask(task.id);await h.engine.resumeTask(task.id);await h.engine.tick();
+  assert.equal(h.task(task.id).state,'waiting_reset');
+  await assert.rejects(h.engine.updateTask(task.id,{target:{type:'fixed',link:'codex://threads/'+OTHER}}));
+  h.advance(6000);reset+=604800000;await h.engine.tick();
+  assert.equal(h.task(task.id).state,'expired');
+  assert.equal(h.actions.length,1);
+});
+test('history progress and manual turns keep separate schedules bound to the same chat',async t=>{
+  const h=await setup(t);
+  const a=await h.create({kind:'once',scheduledAt:NOW,message:'First'});
+  const b=await h.create({kind:'once',scheduledAt:NOW+30000,message:'Next'});
+  h.observe({threadId:THREAD,status:'waiting_network',readingHistory:true,reason:'Scanning'});
+  for(let i=0;i<8;i++){await h.engine.tick();h.advance(2000);}
+  assert.equal(h.observations.length,8);
+  assert.equal(h.task(a.id).networkAttempts,0);
+  h.observe({threadId:THREAD,status:'turn_completed',lastTurnId:'new-turn'});
+  await h.engine.tick();
+  assert.equal(h.task(a.id).state,'completed');
+  h.advance(15000);
+  h.observe({threadId:THREAD,status:'active',lastTurnId:'manual'});
+  await h.engine.tick();
+  assert.equal(h.task(b.id).state,'running');
+  assert.equal(h.actions.length,1);
+  h.observe({threadId:THREAD,status:'turn_completed',lastTurnId:'manual'});
+  await h.engine.tick();await h.engine.tick();
+  assert.deepEqual(h.actions.map(a=>[a.threadId,a.message]),[[THREAD,'First'],[THREAD,'Next']]);
+});
+
+test('confirming uncertain delivery pauses follow-ups until explicit resume and never replays the image',async t=>{
+  const h=await setup(t);
+  const reset=NOW+300000;
+  h.adapter.status=()=>({connected:true,quota:{readAt:h.clock.now(),primary:{windowDurationMins:300,resetAt:reset}}});
+  const image={id:OTHER,name:'sample.png',mime:'image/png',bytes:200,width:10,height:20,sha256:'a'.repeat(64)};
+  const task=await h.create({kind:'once',scheduledAt:NOW,repeatCount:1,repeatMessage:'Follow up',attachments:[image]});
+  h.respond({status:'unknown',threadId:THREAD});
+  await h.engine.tick();await h.engine.tick();
+  assert.equal(h.actions.length,1);
+  assert.deepEqual(h.actions[0].attachments,[image]);
+  await h.engine.confirmDelivery(task.id,h.actions[0].id);
+  await h.engine.tick();
+  assert.equal(h.task(task.id).state,'paused');
+  await h.engine.resumeTask(task.id);await h.engine.tick();
+  assert.equal(h.task(task.id).scheduledAt,reset+2000);
+  h.advance(302000);
+  h.respond({status:'confirmed',threadId:THREAD});
+  await h.engine.tick();await h.engine.tick();
+  assert.equal(h.actions.length,2);
+  assert.equal(h.actions[1].message,'Follow up');
+  assert.equal(h.actions[1].attachments,undefined);
+  assert.equal(h.task(task.id).state,'completed');
+});
+
+test('only an explicit new future schedule refreshes the timestamp used to compare prior stops',async t=>{
+  const h=await setup(t);
+  const item=await h.create({kind:'once',scheduledAt:NOW});
+  h.advance(5000);
+  await h.engine.pauseTask(item.id);await h.engine.resumeTask(item.id);
+  assert.equal(h.task(item.id).rescheduledAt,undefined);
+  await h.engine.updateTask(item.id,{title:'New name',enabled:true,scheduledAt:NOW});
+  assert.equal(h.task(item.id).rescheduledAt,undefined);
+  await h.engine.updateTask(item.id,{scheduledAt:NOW+60000,enabled:true});
+  assert.equal(h.task(item.id).rescheduledAt,NOW+5000);
+  await assert.rejects(h.engine.updateTask(item.id,{rescheduledAt:NOW+20000}));
+});
+
 const delay = () => new Promise((resolve) => setImmediate(resolve));
 
 async function setup(t, overrides = {}) {
@@ -47,6 +169,47 @@ async function setup(t, overrides = {}) {
     create: (patch = {}) => engine.createTask({ title: '测试任务', kind: 'watch', target: TARGET, message: '继续完成目标', enabled: true, ...patch }),
   };
 }
+
+test('clear completed removes only confirmed rows from the preview in one write and keeps history', async t => {
+  const h=await setup(t);
+  const sent=await h.create({kind:'once',scheduledAt:NOW});
+  await h.engine.tick();
+  assert.equal(h.task(sent.id).state,'completed');
+  const make=async patch=>{
+    const task=await h.create({enabled:false});
+    return h.store.updateTask(task.id,{state:'completed',...patch});
+  };
+  const done=await make({});
+  const stale=await make({});
+  const paused=await make({state:'paused'});
+  const unknown=await make({intents:[{...h.task(sent.id).intents[0],id:OTHER,status:'unknown'}]});
+  const scheduled=await h.create({kind:'once',scheduledAt:NOW+60000});
+  const preview=h.store.snapshot().tasks.map(({id,updatedAt})=>({id,updatedAt}));
+  await h.store.updateTask(stale.id,{updatedAt:NOW+1});
+  const later=await make({});
+  const logs=h.store.snapshot().logs;
+  const write=h.store._write.bind(h.store);
+  let writes=0;
+  h.store._write=doc=>{writes++;return write(doc);};
+  assert.equal(await h.engine.clearCompleted(preview),2);
+  assert.equal(writes,1);
+  assert.deepEqual(h.store.snapshot().logs,logs);
+  for(const task of [sent,done])assert.equal(h.task(task.id),undefined);
+  for(const task of [stale,paused,unknown,scheduled,later])assert.ok(h.task(task.id));
+  const reopened=new core.TaskStore(h.dir);
+  await reopened.init();
+  assert.deepEqual(reopened.snapshot().tasks,h.store.snapshot().tasks);
+  assert.equal(h.actions.length,1);
+});
+
+test('clear completed accepts only a valid main-window preview', async()=>{
+  const {validateCall}=await import('../src/ipc-guard.cjs');
+  const preview=[{id:THREAD,updatedAt:NOW}];
+  assert.equal(validateCall('clearCompleted',preview),'clearCompleted');
+  assert.throws(()=>validateCall('clearCompleted',preview,'orb'));
+  for(const invalid of [null,[],[{}],[{id:THREAD}],['*'],[{id:'*',updatedAt:NOW}]])
+    assert.throws(()=>validateCall('clearCompleted',invalid));
+});
 
 test('new tasks require enable; watch cutoff defaults to eight hours and can be unlimited', async (t) => {
   const h = await setup(t);

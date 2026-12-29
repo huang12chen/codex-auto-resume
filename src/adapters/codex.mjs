@@ -1,14 +1,23 @@
 import { AdapterError, AppServerClient, callNative, discoverCli, versionAtLeast } from './process.mjs';
 import { DONE_MARKER, THREAD_ID, normalizeQuota, parseRollout, createRolloutReader } from './rollout.mjs';
-import {normalizeAttachments} from '../core/validation.mjs';
+import {normalizeAttachments,weeklyResetOccurred} from '../core/validation.mjs';
 import path from 'node:path';
 
+const SEARCHING = '请打开 Codex，助手会自动查找程序，也可点“检查连接”立即重试。';
+const STARTING = 'Codex 尚未就绪，助手会自动重连。';
+const SIGN_IN = '无法确认登录或额度，请检查 Codex 登录状态后重试。';
+function connectionError(error) {
+  if (error?.code === 'CLI_NOT_FOUND') return SEARCHING;
+  if (error?.code === 'PROCESS_START' || isNetwork(error)) return STARTING;
+  return SIGN_IN;
+}
 const QUEUE_MINIMUM = '0.148.0-alpha.14';
 const ORDINARY_REASON = '当前桌面连接没有可验证的待答请求提交接口。请在 Codex 中处理普通选择题；看守消息会预先附带决策规则，但无法解除已经阻塞的问题。';
 const text = (value, max = 500) => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/gu, '').slice(0, max) : '';
 const error = (message, code = 'INVALID_TARGET', extra = {}) => new AdapterError(message, code, extra);
 const isSubagent = source => /subagent|guardian/iu.test(typeof source === 'string' ? source : source && typeof source === 'object' ? [source.type || '', ...Object.keys(source)].join(' ') : '');
 const isNetwork = value => ['RPC_TIMEOUT', 'RPC_DISCONNECTED', 'PROCESS_TIMEOUT', 'RPC_CLOSED'].includes(value?.code) || /ECONNRESET|ENOTFOUND|ETIMEDOUT/u.test(value?.code || '');
+const temporarilyUnavailable = caught => isNetwork(caught) || ['CLI_NOT_FOUND','PROCESS_START','RPC_BUSY'].includes(caught?.code);
 function parseLink(value) {
   const match = typeof value === 'string' ? /^codex:\/\/threads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/iu.exec(value.trim()) : null;
   if (!match) throw error('聊天链接无效，请使用 Codex 复制的 codex://threads/UUID 链接');
@@ -46,20 +55,39 @@ export class CodexAdapter {
   }
   status() { const status=structuredClone(this.connection);const age=this.now()-status.quota.readAt;status.quota.stale=!status.connected||!Number.isFinite(status.quota.readAt)||age<0||age>45000;return status; }
   _status(patch) { this.connection = { ...this.connection, ...patch }; try { this.onStatus(this.status()); } catch {} }
-  async _ensure() {
+  async _ensure({rescan = false} = {}) {
     if (this.closed) throw error('助手连接已经关闭', 'RPC_CLOSED');
     const explicit = this.settings()?.cliPath || '';
     if (this.connecting) return this.connecting;
-    if (this.rpc && this.rpc.isAlive !== false && this.explicitPath === explicit) return this.rpc;
+    if (this.rpc && this.rpc.isAlive !== false && this.explicitPath === explicit &&
+        ((!rescan && !this.rescanNeeded) || this.performingThreads.size || this.quotaReading && rescan)) return this.rpc;
     this.connecting = this._connect(explicit);
     try { return await this.connecting; } finally { this.connecting = null; }
   }
   async _connect(explicit) {
     this._status({ checking: true });
     try {
+      let cli;
+      // A CLI can answer --version but fail to start its server during an update.
+      // On the next pass prefer a different installed copy, then retry the saved one.
+      const avoid = this.failedStartPath;
+      if (avoid) {
+        this.failedStartPath = null;
+        try { cli = await this.discover({explicitPath:'',excludePath:avoid}); }
+        catch (caught) { if (caught.code !== 'CLI_NOT_FOUND') throw caught; }
+      }
+      if (!cli) {
+        try { cli = await this.discover({explicitPath:explicit}); }
+        catch (caught) {
+          if (!explicit || caught.code !== 'CLI_NOT_FOUND') throw caught;
+          cli = await this.discover({explicitPath:''});
+        }
+      }
+      if (this.closed) throw error('助手连接已经关闭','RPC_CLOSED');
+      if (this.rpc && this.rpc.isAlive !== false && this.explicitPath === explicit &&
+          (this.performingThreads.size || (!this.rescanNeeded && cli.path === this.cli?.path && cli.version === this.cli?.version))) return this.rpc;
       if (this.rpc) await this.rpc.close();
       this.rpc = null; this.quotaCache = null; this.threadCache = null;
-      const cli = await this.discover({ explicitPath: explicit });
       let rpc;
       rpc = this.createRpc({ cliPath: cli.path, onDisconnect: () => {
         if (!this.closed && this.rpc === rpc) {
@@ -67,13 +95,15 @@ export class CodexAdapter {
           this._status({ connected: false, message: 'Codex 读取连接已断开，下一次检查会尝试重新建立读取连接。', capabilities: { ...this.connection.capabilities, readQuota: false, sendMessage: false } });
         }
       } });
-      this.rpc = rpc; this.cli = cli; this.explicitPath = explicit;
-      await rpc.start();
+      this.rpc = rpc; this.cli = cli; this.explicitPath = explicit; this.rescanNeeded = false;
+      try { await rpc.start(); }
+      catch (caught) { this.failedStartPath = cli.path; throw caught; }
       if (this.closed) { await rpc.close(); throw error('助手连接已经关闭', 'RPC_CLOSED'); }
       this._status({ connected: false, checking: true, cliPath: cli.path, message: '正在核对 Codex 登录和额度状态。', capabilities: { ...this.connection.capabilities, listThreads: true, readQuota: false, readState: true, sendMessage: false, answerQuestion: false } });
       return rpc;
     } catch (caught) {
-      this._status({ connected: false, checking: false, message: text(caught.message, 500) || 'Codex 连接失败，请检查 CLI 与登录状态', capabilities: { ...this.connection.capabilities, listThreads: false, readQuota: false, readState: false, sendMessage: false } });
+      this.rescanNeeded = true;
+      this._status({ connected: false, checking: false, cliPath:'', message:connectionError(caught), capabilities: { ...this.connection.capabilities, listThreads: false, readQuota: false, readState: false, sendMessage: false } });
       throw caught;
     }
   }
@@ -89,35 +119,66 @@ export class CodexAdapter {
       const quota = normalizeQuota(response, this.now());
       this.quotaCache = quota;
       const confirmed = Boolean(quota.primary || quota.secondary || quota.ordinaryUsageAllowed !== null);
-      this._status({ connected: confirmed, checking: false, message: confirmed ? '已连接本机 Codex。排队成功仍需等待目标聊天确认。' : '无法确认登录或额度，请检查 Codex 登录状态后重试。', quota: { primary: quota.primary, secondary: quota.secondary, ordinaryUsageAllowed: quota.ordinaryUsageAllowed,readAt:quota.readAt,refreshing:false,error:null }, plan: quota.plan, capabilities: { ...this.connection.capabilities, readQuota: confirmed, sendMessage: confirmed && versionAtLeast(this.cli?.version, QUEUE_MINIMUM) } });
+      this.rescanNeeded = !confirmed;
+      this._status({ connected: confirmed, checking: false, message: confirmed ? '已连接本机 Codex。排队成功仍需等待目标聊天确认。' : SIGN_IN, quota: { primary: quota.primary, secondary: quota.secondary, ordinaryUsageAllowed: quota.ordinaryUsageAllowed,readAt:quota.readAt,refreshing:false,error:null }, plan: quota.plan, capabilities: { ...this.connection.capabilities, readQuota: confirmed, sendMessage: confirmed && versionAtLeast(this.cli?.version, QUEUE_MINIMUM) } });
       return quota;
     } catch (caught) {
       // Never keep displaying an old positive allowance as a fresh signal.
       this.quotaCache = null;
-      this._status({ connected: false, checking: false, message: '无法确认登录或额度，请检查 Codex 登录状态后重试。', quota: { primary:null,secondary:null,ordinaryUsageAllowed:null,readAt:null,refreshing:false,error:'暂时无法读取官方额度' }, capabilities: { ...this.connection.capabilities, readQuota: false, sendMessage: false } });
+      this.rescanNeeded = true;
+      this._status({ connected: false, checking: false, message:connectionError(caught), quota: { primary:null,secondary:null,ordinaryUsageAllowed:null,readAt:null,refreshing:false,error:'暂时无法读取官方额度' }, capabilities: { ...this.connection.capabilities, readQuota: false, sendMessage: false } });
       throw caught;
     }finally{this.quotaReading=null;}})();
     return this.quotaReading;
   }
-  async refreshQuota(){await this._quota({force:true});return this.status();}
+  async refreshQuota(){
+    const restoring = !this.connection.connected;
+    await this._quota({force:true});
+    if((restoring || !this.connection.capabilities.listThreads) && this.connection.connected) await this._inspectDesktop();
+    return this.status();
+  }
   async diagnose() {
+    if(this.diagnosing)return this.diagnosing;
+    this.diagnosing=this._diagnose();
+    try{return await this.diagnosing;}finally{this.diagnosing=null;}
+  }
+  async _diagnose() {
     this._status({ checking: true });
     try {
-      await this._ensure();
+      if (this.quotaReading) await this.quotaReading.catch(()=>{});
+      await this._ensure({rescan:true});
       await this._quota({ force: true });
+      if(this.connection.connected)await this._inspectDesktop();
+    } catch (caught) {
+      this._status({message:connectionError(caught)});
+    } finally { this._status({ checking: false }); }
+    return this.status();
+  }
+  async _inspectDesktop(){
+    if(this.inspecting)return this.inspecting;
+    this.inspecting = this._inspectConnected();
+    try { await this.inspecting; } finally { this.inspecting=null; }
+  }
+  async _inspectConnected(){
+    const rpc=this.rpc;
+    try {
       await this._loadThreads({ force: true, maxPages: 1 });
       try {
-        const result = await this.native('Capabilities', {}); this.desktop = result.desktop || null;
+        const result = await this.native('Capabilities', {});
+        if(this.closed||this.rpc!==rpc||!this.connection.connected)return;
+        this.desktop = result.desktop || null;
         const windows = Array.isArray(result.windows) ? result.windows : [];
         this.windowTitles = new Map(windows.filter(w => typeof w.id === 'string').map(w => [w.id, text(w.title, 200)]));
         this._status({ capabilities: { ...this.connection.capabilities, resolveCurrent: windows.length > 0, answerQuestion: false }, ordinaryQuestionReason: text(this.desktop?.ordinaryQuestionReason, 1000) || ORDINARY_REASON });
       } catch (caught) {
+        if(this.closed||this.rpc!==rpc||!this.connection.connected)return;
         this._status({ capabilities: { ...this.connection.capabilities, resolveCurrent: false, answerQuestion: false }, message: `Codex 索引和额度读取正常；窗口助手不可用：${text(caught.message, 300)}` });
       }
     } catch (caught) {
-      this._status({ message: this.connection.quota.error ? '无法确认登录或额度，请检查 Codex 登录状态后重试。' : text(caught.message, 500) || 'Codex 连接诊断失败' });
-    } finally { this._status({ checking: false }); }
-    return this.status();
+      if(this.rpc===rpc && this.connection.connected){
+        this._status({message:text(caught.message,500)||'Codex 连接诊断失败',capabilities:{...this.connection.capabilities,listThreads:false}});
+      }
+    }
   }
   async _loadThreads({ force = false, maxPages = 5 } = {}) {
     if (!force && this.threadCache && this.now() - this.threadCache.at < 15000 && (this.threadCache.complete || this.threadCache.pages >= maxPages)) return this.threadCache.rows;
@@ -135,6 +196,7 @@ export class CodexAdapter {
       }
       pages++; cursor = typeof result.nextCursor === 'string' && result.nextCursor ? result.nextCursor : null; complete = !cursor;
     } while (cursor && pages < maxPages && rows.length < 250);
+    if(this.rpc===rpc && !this.connection.capabilities.listThreads)this._status({capabilities:{...this.connection.capabilities,listThreads:true}});
     this.threadCache = { at: this.now(), rows: rows.slice(0, 250), complete, pages };
     return this.threadCache.rows;
   }
@@ -164,7 +226,7 @@ export class CodexAdapter {
   }
   _context(task) {
     if (task?.id) {
-      this.contexts.set(task.id, { kind: task.kind, autoReply: text(task.autoReply, 100000), autoAnswerOrdinary: task.autoAnswerOrdinary !== false, markerThreadIds: task.kind === 'watch' ? (task.intents || []).filter(intent => intent.type === 'send_message' && ['queued', 'confirmed'].includes(intent.status) && THREAD_ID.test(intent.threadId || '')).map(intent => intent.threadId.toLowerCase()) : [] });
+      this.contexts.set(task.id, { kind: task.kind, target:task.target, createdAt:task.createdAt, rescheduledAt:task.rescheduledAt, repeatIndex:task.repeatIndex, autoReply: text(task.autoReply, 100000), autoAnswerOrdinary: task.autoAnswerOrdinary !== false, markerThreadIds: task.kind === 'watch' ? (task.intents || []).filter(intent => intent.type === 'send_message' && ['queued', 'confirmed'].includes(intent.status) && THREAD_ID.test(intent.threadId || '')).map(intent => intent.threadId.toLowerCase()) : [] });
       if (this.contexts.size > 1000) this.contexts.delete(this.contexts.keys().next().value);
     }
     return task;
@@ -177,20 +239,30 @@ export class CodexAdapter {
       return observation;
     }
     catch (caught) {
-      return { ...(identity || {}), status: isNetwork(caught) ? 'waiting_network' : caught.code === 'INVALID_TARGET' ? 'needs_attention' : 'unknown', reason: text(caught.message, 700) || '无法可靠读取目标状态，已停止自动操作', goalCompleted: false };
+      const retry = temporarilyUnavailable(caught);
+      return { ...(identity || {}), status: retry ? 'waiting_network' : caught.code === 'INVALID_TARGET' ? 'needs_attention' : 'unknown', reason: text(caught.message, 700) || '无法可靠读取目标状态，已停止自动操作', goalCompleted: false };
     }
   }
   async _observeIdentity(identity, task = {}, { fresh = false } = {}) {
     const rpc = await this._ensure();
-    const result = await rpc.request('thread/read', { threadId: identity.threadId, includeTurns: false });
+    let result;
+    try { result = await rpc.request('thread/read', { threadId: identity.threadId, includeTurns: false }); }
+    catch (caught) {
+      if (caught.code === 'RPC_REMOTE' && ![-32601,-32602].includes(caught.rpcCode)) {
+        this.threadCache = null;
+        return {...identity,status:'waiting_network',reason:'暂时无法读取原聊天，稍后按聊天 ID 重试',goalCompleted:false};
+      }
+      throw caught;
+    }
     const thread = result?.thread;
     if (!THREAD_ID.test(thread?.id || '') || thread.id.toLowerCase() !== identity.threadId) throw error('Codex 返回的聊天标识与目标聊天不一致，已阻止发送');
     if (thread.archived === true) throw error('目标聊天已归档，请先在 Codex 中确认后重新选择');
     if (isSubagent(thread.source)) throw error('目标是子代理线程，不能作为桌面助手的发送目标');
     let observation, records = [], clientMessageIds = [], markerAgreed = false;
     try {
-      if (!thread.path) throw error('此聊天没有可读取的本机持久记录，无法判定桌面回合状态', 'UNSUPPORTED');
+      if (!thread.path) throw error('此聊天没有可读取的本机持久记录，无法判定桌面回合状态', 'ROLLOUT_BUSY');
       let tail = await this.readTail(thread.path, { threadId: identity.threadId, verify:fresh });
+      if(tail.incomplete && tail.catchingUp)return{...identity,status:'waiting_network',readingHistory:true,reason:'正在读取较长的聊天记录，读完后将按原聊天 ID 核对',goalCompleted:false};
       if(tail.incomplete)return{...identity,status:'waiting_network',reason:'聊天记录仍在写入或正在补全读取，稍后重新核对；尚未发送消息',goalCompleted:false};
       const context = this.contexts.get(task.id);
       markerAgreed = task.kind === 'watch' && Boolean(context?.markerThreadIds?.includes(identity.threadId) || this.markerRequested.get(task.id) === identity.threadId);
@@ -198,9 +270,17 @@ export class CodexAdapter {
       clientMessageIds = Array.isArray(tail.clientMessageIds) ? tail.clientMessageIds : records
         .filter(record => record?.type === 'event_msg' && record.payload?.type === 'user_message')
         .map(record => record.payload.client_id);
-      observation = { ...parseRollout(records, { threadId: identity.threadId, expectDoneMarker: markerAgreed }), ...identity };
+      // A new one-shot instruction can start a new turn after a historical stop.
+      // A watch, a follow-up or an old task being resumed cannot override a stop.
+      const requestedAt = task.rescheduledAt ?? task.createdAt;
+      const instructionAt = task.kind === 'once' && !task.repeatIndex && task.target?.type === 'fixed' &&
+        task.target.threadId === identity.threadId && requestedAt <= this.now() ? requestedAt : null;
+      observation = { ...parseRollout(records, { threadId: identity.threadId, expectDoneMarker: markerAgreed, instructionAt }), ...identity };
     } catch (caught) {
       if (caught.code === 'INVALID_TARGET') throw caught;
+      if (['ENOENT','EBUSY','EAGAIN','ROLLOUT_BUSY'].includes(caught.code)) {
+        return {...identity,status:'waiting_network',reason:'聊天记录仍在写入或正在补全读取，稍后重新核对；尚未发送消息',goalCompleted:false};
+      }
       // A failed scan can have omitted an approval, stop, or completion proof.
       // A stale turn summary cannot turn that coverage failure into permission.
       return { ...identity, status: 'unknown', reason: '无法完整核对聊天的运行、停止和完成记录，已阻止自动发送', goalCompleted: false };
@@ -300,7 +380,7 @@ export class CodexAdapter {
     const attempt = { possibleWrite: false };
     const promise = this._perform(action, attempt).catch(caught => {
       if (attempt.possibleWrite) return { status: 'unknown', threadId: action.threadId, message: '发送阶段发生错误，操作可能已经入队，助手不会重发，请在目标聊天核实' };
-      const result = { status: 'not_sent', possibleWrite: false, threadId: action?.threadId, message: text(caught.message, 1000) || '发送前核对未通过，未提交消息', retryState: isNetwork(caught) ? 'waiting_network' : caught.code === 'ACTIVE' ? 'running' : caught.code === 'QUOTA_UNAVAILABLE' ? 'waiting_quota' : 'needs_attention' };
+      const result = { status: 'not_sent', possibleWrite: false, threadId: action?.threadId, message: text(caught.message, 1000) || '发送前核对未通过，未提交消息', retryState: temporarilyUnavailable(caught) ? 'waiting_network' : caught.code === 'ACTIVE' ? 'running' : caught.code === 'QUOTA_UNAVAILABLE' ? 'waiting_quota' : 'needs_attention' };
       if (Number.isFinite(caught.retryAt)) result.retryAt = caught.retryAt;
       return result;
     });
@@ -329,7 +409,7 @@ export class CodexAdapter {
         imageInputs=await this.resolveImages(attachments);
         if(!Array.isArray(imageInputs)||imageInputs.length!==attachments.length||imageInputs.some(image=>image?.type!=='localImage'||typeof image.path!=='string'||!path.isAbsolute(image.path)))throw error('图片存储返回的发送数据无效');
       }
-      const observation = await this._observeIdentity(identity, { id: action.taskId, kind: context.kind }, { fresh: true });
+      const observation = await this._observeIdentity(identity, { ...context, id: action.taskId }, { fresh: true });
       if (observation.threadId !== expected) throw error('发送前无法核对目标聊天');
       if (!['idle', 'turn_completed'].includes(observation.status) || observation.goalCompleted) throw error(observation.status === 'active' ? '目标聊天仍在运行，已跳过发送' : observation.reason || '当前状态不允许安全发送', observation.status === 'waiting_quota' ? 'QUOTA_UNAVAILABLE' : observation.status === 'active' ? 'ACTIVE' : observation.status === 'waiting_network' ? 'RPC_DISCONNECTED' : 'INVALID_TARGET', { retryAt: observation.quota?.resetAt });
       const rpc = await this._ensure();
@@ -352,6 +432,9 @@ export class CodexAdapter {
       }
       const readyQuota = this.quotaCache;
       const quotaAge = this.now() - readyQuota?.readAt;
+      if (weeklyResetOccurred(action,{connected:true,quota:readyQuota},this.now())) {
+        throw error('周额度已刷新，任务已自动取消','QUOTA_UNAVAILABLE');
+      }
       const exhausted = [readyQuota?.primary, readyQuota?.secondary].some(window => Number.isFinite(window?.usedPercent) && window.usedPercent >= 100);
       if (readyQuota?.ordinaryUsageAllowed !== true || !Number.isFinite(quotaAge) || quotaAge < 0 || quotaAge > 45000 || exhausted) {
         throw error('无法确认官方额度允许发送，等待重新核对', 'QUOTA_UNAVAILABLE');

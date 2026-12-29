@@ -15,7 +15,7 @@ function display(value,description,ratio=0,attention=false){
 }
 function render(){
   $('orb').classList.toggle('orb-closed',state.settings?.showOrb!==true);
-  setLanguage(state.settings?.language||'zh-CN',state.app?.systemLocale||navigator.language);
+  setLanguage(state.settings?.language||'en',state.app?.systemLocale||navigator.language);
   document.documentElement.lang=currentLanguage();
   document.title=tr('Codex 倒计时');
   document.documentElement.style.setProperty('--orb-tint',String(1-(state.settings?.glassTransparency??40)/100));

@@ -1,5 +1,5 @@
 'use strict';
-const METHODS = new Set(['snapshot', 'createTask', 'updateTask', 'taskAction', 'settings', 'diagnose', 'refreshQuota', 'retryScheduler', 'listThreads', 'listWindows', 'captureCurrent', 'readClipboard', 'openThread', 'window', 'exportLogs', 'clearLogs', 'chooseCli','importImages','imagePreviews','discardImages']);
+const METHODS = new Set(['snapshot', 'createTask', 'updateTask', 'taskAction', 'settings', 'diagnose', 'refreshQuota', 'retryScheduler', 'listThreads', 'listWindows', 'captureCurrent', 'readClipboard', 'openThread', 'window', 'exportLogs', 'clearLogs', 'clearCompleted', 'chooseCli','importImages','imagePreviews','discardImages']);
 const ORB_METHODS = new Set(['snapshot', 'window', 'pauseAll']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function validateCall(method, payload, role = 'main') {
@@ -22,6 +22,11 @@ function validateCall(method, payload, role = 'main') {
   let size;
   try { size = Buffer.byteLength(JSON.stringify(payload ?? null)); } catch { throw new Error('请求格式无效'); }
   if (size > 262144) throw new Error('请求内容过大');
+  if (method === 'clearCompleted') {
+    if (role !== 'main' || !Array.isArray(payload) || !payload.length ||
+        payload.some(row => typeof row?.id !== 'string' || !UUID.test(row.id) ||
+          !Number.isSafeInteger(row.updatedAt) || row.updatedAt < 0)) throw new Error('任务列表无效');
+  }
   if(['imagePreviews','discardImages'].includes(method)){
     if(!payload||Object.keys(payload).some(key=>key!=='ids')||!Array.isArray(payload.ids)||payload.ids.length>8||payload.ids.some(id=>typeof id!=='string'||!UUID.test(id))||new Set(payload.ids).size!==payload.ids.length)throw new Error('图片标识无效');
   }

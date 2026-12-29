@@ -1,6 +1,9 @@
 // Only application-owned messages are translated. User-provided titles, chat
 // names, paths, and message contents must never be passed through this catalog.
 const en = Object.freeze({
+  '已取消':'Cancelled',
+  '周额度刷新后自动取消任务':'Cancel task when the weekly limit resets',
+  '周额度已刷新，任务已自动取消':'Weekly limit reset; task automatically cancelled',
   'Codex 定时助手':'Codex Timer Assistant','Codex 倒计时':'Codex Timer','定时助手':'Timer Assistant','主导航':'Main navigation',
   '任务计划':'Tasks','执行记录':'History','连接与设置':'Settings','本机运行':'Running locally',
   '显示倒计时悬浮球':'Show floating timer','显示悬浮球':'Show floating timer','隐藏悬浮球':'Hide floating timer','悬浮球':'Timer',
@@ -35,6 +38,10 @@ const en = Object.freeze({
   '英国时间 · London':'UK time · London','协调世界时 · UTC':'Coordinated Universal Time · UTC',
   '运行说明':'How it works','关闭窗口后，助手留在托盘运行。请保持电脑开机且未锁屏；退出助手会停止后续调度，已经运行的 Codex 任务不会被中断。':'Closing the window keeps the assistant in the tray. Keep the computer awake and unlocked. Quitting stops future schedules but does not interrupt a running Codex task.',
   '额度恢复时先检查聊天是否仍在工作。权限请求、无法识别的选择、发送结果不确定的操作会标记为“需要处理”。':'The assistant checks the chat before continuing. Approvals, unsupported choices, and uncertain sends require your attention.',
+  '清理已完成':'Clear completed','清理已完成的任务？':'Clear completed tasks?',
+  '仅移除已发送和已完成的任务，执行记录会保留。':'Only sent and completed tasks will be removed. History will be kept.',
+  '清理':'Clear','任务列表已变化，未清理的任务已保留。':'The task list changed. Updated tasks were kept.',
+  '任务列表无效':'Invalid task list.',
   '暂停全部任务':'Pause all tasks','数据保存在本机':'Data stays on this computer','删除任务？':'Delete task?',
   '执行记录会保留。':'Execution history will be kept.','取消':'Cancel','删除':'Delete','定时发送':'Scheduled message',
   '持续看守':'Watch','确认消息送达后，此定时任务结束。':'This task ends when the message is confirmed delivered.',
@@ -43,8 +50,21 @@ const en = Object.freeze({
   '执行时跟随所选窗口的当前聊天。读取会短暂使用剪贴板。':'Uses the selected window’s current chat at execution time. Reading briefly uses the clipboard.',
   '粘贴 Codex 聊天深度链接':'Paste a Codex chat link','聊天深度链接':'Chat link','粘贴':'Paste',
   '在 Codex 聊天菜单中选择“复制 → 复制深度链接”。':'In Codex, open the chat menu and choose Copy → Copy deep link.',
-  '从本机聊天中选择':'Choose a local chat','搜索聊天名称':'Search chats','搜索聊天':'Search chats','打开聊天核对':'Open chat',
-  '执行时间':'Send at','结束看守时间':'Stop watching at','使用额度刷新时间':'Use usage reset time','延后1分钟':'Add 1 minute',
+  '从本机聊天中选择':'Choose a local chat','搜索聊天名称、项目或 ID':'Search chats by name, project or ID','搜索聊天':'Search chats','打开聊天核对':'Open chat',
+  '执行时间':'Send at','结束看守时间':'Stop watching at','使用额度刷新时间':'Use reset time',
+  '每次 5 小时额度刷新后续发':'Follow up after each 5-hour reset','不重复':'No repeats','减少续发次数':'Decrease follow-ups','增加续发次数':'Increase follow-ups','续发内容':'Follow-up message',
+  '读取中':'Reading','等刷新':'Waiting','等待刷新时间':'Waiting for reset','首次发送内容':'First message',
+  '本次已送达，等待新的 5 小时额度刷新时间':'Delivered. Waiting for Codex to report the next 5-hour reset.',
+  '已按新的 5 小时额度刷新时间安排续发':'Follow-up scheduled for 2 seconds after the next 5-hour reset.',
+  '本人确认消息已送达，续发已暂停':'Delivery confirmed manually. Follow-ups are paused.',
+  '请核实原聊天已收到消息。确认后续发将暂停，可手动恢复。':'Check that the chat received this message. Follow-ups will pause until you resume the task.',
+  '续发已开始，不能更换聊天、次数或执行时间':'This series has started. The chat, count and scheduled time are locked.',
+  '请填写续发内容。':'Enter a follow-up message.',
+  '暂时无法读取原聊天，稍后按聊天 ID 重试':'The chat is temporarily unavailable. Retrying with the original chat ID.',
+  '正在重新查找 Codex…':'Looking for Codex…','已重新连接 Codex':'Reconnected to Codex',
+  '连接未恢复，将自动重试':'Still disconnected. Retrying automatically.',
+  '按聊天 ID 绑定，手动发言不会改变目标。':'Linked by chat ID. New messages won’t change the target.',
+  '已连接，额度已同步':'Connected. Usage updated.',
   '到点核对额度，尚未恢复会继续等待。':'Usage is checked at the scheduled time; if unavailable, the task waits.',
   '发送内容':'Message','继续完成本聊天已经确认的任务。':'Continue the tasks already agreed in this chat.',
   '根据本聊天已经确认的目标、约束和验收标准，自行比较并选择最合适的方案，简要记录理由后继续执行。普通实现选择无需再次询问我；完成约定目标后停止。':'Within the goals and constraints already agreed in this chat, choose a suitable approach, briefly explain the choice, and continue. Do not ask again about ordinary implementation choices; stop when the agreed goal is complete.',
@@ -100,6 +120,8 @@ const en = Object.freeze({
   '连接中':'Connecting','正在连接助手':'Connecting to the assistant','连接异常':'Connection error','请从任务栏打开助手':'Open the assistant from the taskbar',
   '调度已停止，请打开助手检查':'Scheduler stopped. Open the assistant to check.','需处理':'Attention','待命':'Idle','暂无待执行任务':'No pending tasks',
   '操作未保存，请重试。':'Changes were not saved. Please retry.','已连接本机 Codex。排队成功仍需等待目标聊天确认。':'Connected to Codex. Queued messages still need confirmation from the target chat.',
+  '请打开 Codex，助手会自动查找程序，也可点“检查连接”立即重试。':'Open Codex. The assistant will find it automatically, or click Check connection to try now.',
+  'Codex 尚未就绪，助手会自动重连。':'Codex is not ready yet. The assistant will reconnect automatically.',
   '无法确认登录或额度，请检查 Codex 登录状态后重试。':'Could not verify sign-in or usage. Check Codex and try again.',
   '尚未连接。连接诊断只读取聊天索引和官方额度。':'Not connected. Diagnostics only read the chat index and usage.',
   '正在核对 Codex 登录和额度状态。':'Checking Codex sign-in and usage.',
@@ -119,6 +141,8 @@ const en = Object.freeze({
   '此前额度受限，百分比或未知状态不能证明恢复，继续等待官方允许信号':'Usage was limited. Waiting for a fresh confirmation that it is available.',
   '无法确认官方额度允许发送，等待重新核对':'Cannot confirm available usage. Waiting to check again.',
   '聊天请求权限审批，请本人核实并处理':'The chat needs your approval. Review it in Codex.',
+  '上次中断早于本次定时任务，已核对原聊天':'The interruption predates this scheduled task. The chat ID matches.',
+  '重新定时':'Reschedule','请重新选择发送时间，保存后才会生效。':'Choose a new time. The task will only run after you save.',
   '目标回合已被停止，助手不会替本人重新启动':'The target turn was stopped. The assistant will not restart it automatically.',
   '等待计划执行':'Waiting for the scheduled time','任务已保存，尚未启用':'Task saved but not enabled',
   '聊天正在等待回复':'The chat is waiting for a response.','上次操作结果待核实，已阻止自动重发':'The previous action is unconfirmed; automatic resend is blocked.',
@@ -138,6 +162,7 @@ const en = Object.freeze({
   '仅支持 codex://threads/<UUID> 聊天链接':'Only codex://threads/<UUID> chat links are supported.','请选择目标聊天':'Choose a target chat.',
   '聊天链接无效，请使用 Codex 复制的 codex://threads/UUID 链接':'Invalid chat link. Copy a codex://threads/UUID link from Codex.',
   'Codex 读取连接已断开，下一次检查会尝试重新建立读取连接。':'The Codex connection was lost. The next check will reconnect.',
+  '正在读取较长的聊天记录，读完后将按原聊天 ID 核对':'Reading a long chat history. The original chat ID will be verified before sending.',
   '聊天记录仍在写入或正在补全读取，稍后重新核对；尚未发送消息':'Chat history is still being written or read. The assistant will check again; no message was sent.',
   '无法完整核对聊天的运行、停止和完成记录，已阻止自动发送':'Cannot fully verify the chat status; automatic sending was blocked.',
   '最新持久回合状态显示仍在运行，助手不会追加消息':'The latest turn is still running; no extra message will be sent.',
@@ -160,7 +185,7 @@ const en = Object.freeze({
 
 let language = 'zh-CN';
 export const englishMessages = en;
-export function resolveLanguage(preference = 'system', system = 'zh-CN') {
+export function resolveLanguage(preference = 'en', system = 'zh-CN') {
   const value = preference === 'system' ? system : preference;
   return String(value || '').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
 }

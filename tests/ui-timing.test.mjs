@@ -18,23 +18,21 @@ test('stale or failed quota data cannot supply a countdown or a scheduling short
     assert.equal(timing.quotaScheduleAt(broken,{now}),null);
   }
 });
-test('reset scheduling defaults to one extra minute without dropping its seconds',()=>{
+test('reset scheduling adds two seconds without dropping the reset seconds',()=>{
   assert.equal(typeof timing.quotaScheduleAt,'function');
-  assert.equal(timing.quotaScheduleAt(connection(),{now}),reset+60000);
-  assert.equal(timing.quotaScheduleAt(connection(),{now,bufferMinutes:0}),reset);
-  assert.equal(timing.toLocalInput(reset+60000,'America/Halifax',true),'2026-10-28T08:52:42');
-  assert.equal(timing.parseLocalInput('2026-10-28T08:52:42','America/Halifax'),reset+60000);
+  assert.equal(timing.quotaScheduleAt(connection(),{now}),reset+2000);
+  assert.equal(timing.toLocalInput(reset+2000,'America/Halifax',true),'2026-10-28T08:51:44');
+  assert.equal(timing.parseLocalInput('2026-10-28T08:51:44','America/Halifax'),reset+2000);
 });
 test('both exhausted windows require the later reset, and unknown blocker times stay manual',()=>{
   assert.equal(typeof timing.quotaScheduleAt,'function');
   const blocked=connection(undefined,{usedPercent:100,resetAt:reset+86400000});
-  assert.equal(timing.quotaScheduleAt(blocked,{now}),reset+86400000+60000);
+  assert.equal(timing.quotaScheduleAt(blocked,{now}),reset+86400000+2000);
   blocked.quota.secondary.resetAt=null;assert.equal(timing.quotaScheduleAt(blocked,{now}),null);
 });
-test('weekly exhaustion alone schedules the weekly reset, with optional one-minute buffer',()=>{
+test('weekly exhaustion alone schedules the weekly reset plus two seconds',()=>{
   const current=connection({usedPercent:30,resetAt:reset},{usedPercent:100,resetAt:reset+86400000});
-  assert.equal(timing.quotaScheduleAt(current,{now}),reset+86400000+60000);
-  assert.equal(timing.quotaScheduleAt(current,{now,bufferMinutes:0}),reset+86400000);
+  assert.equal(timing.quotaScheduleAt(current,{now}),reset+86400000+2000);
 });
 test('an expired reset and buffer cannot create a task scheduled in the past',()=>{
   assert.equal(typeof timing.quotaScheduleAt,'function');

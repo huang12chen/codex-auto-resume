@@ -33,6 +33,115 @@ function fixture({ records = [event('task_complete', { turn_id: 'turn-1' })], al
   return { adapter, calls, state };
 }
 
+test('a new scheduled instruction can follow a prior interruption of the same fixed chat, including preflight',async t=>{
+  const start=event('task_started',{turn_id:'prior'});
+  const stop=event('turn_aborted',{turn_id:'prior',reason:'interrupted'});
+  const {adapter,calls,state}=fixture({records:[start,stop]});
+  t.after(()=>adapter.close());
+  const createdAt=Date.parse(stop.timestamp)+1000;
+  adapter.now=()=>createdAt+10000;
+  const task={id:other,kind:'once',createdAt,target:fixed};
+  const action={id:actionId,taskId:task.id,type:'send_message',threadId:id,target:fixed,message:'Begin again'};
+  for(const change of [{createdAt:undefined},{createdAt:createdAt-1000},{createdAt:createdAt-2000},{kind:'watch'},{target:current},{repeatIndex:1}]){
+    assert.equal((await adapter.observe(fixed,{task:{...task,...change}})).status,'needs_attention');
+  }
+  for(const records of [[start,{...stop,timestamp:undefined}],[start,event('exec_approval_request',{call_id:'a'}),stop],[start,stop,event('task_started',{turn_id:'manual'})]]){
+    state.records=records;
+    assert.ok(!['idle','turn_completed'].includes((await adapter.observe(fixed,{task})).status));
+  }
+  state.records=[start,stop];
+  assert.equal((await adapter.observe(fixed,{task})).status,'idle');
+  assert.equal((await adapter.observe(fixed,{task:{...task,createdAt:createdAt-2000,rescheduledAt:createdAt}})).status,'idle');
+  state.records.push(event('task_started',{turn_id:'later'}),{...event('turn_aborted',{turn_id:'later',reason:'interrupted'}),timestamp:new Date(createdAt+1000).toISOString()});
+  assert.equal((await adapter.perform(action)).status,'not_sent');
+  assert.equal(calls.filter(c=>c.method==='thread/queue/add').length,0);
+  state.records=[start,stop];
+  assert.equal((await adapter.perform({...action,id:other})).status,'queued');
+  assert.equal(calls.filter(c=>c.method==='thread/queue/add').length,1);
+});
+
+test('assistant starts first, then discovers Codex on a later poll or a manual check',async t=>{
+  for(const manual of [false,true]){
+    const {adapter,calls}=fixture();
+    t.after(()=>adapter.close());
+    let ready=false;
+    adapter.settings=()=>({cliPath:'retired/codex.exe'});
+    adapter.discover=async({explicitPath})=>{
+      if(explicitPath||!ready)throw Object.assign(Error('not installed yet'),{code:'CLI_NOT_FOUND'});
+      return {path:'installed/codex.exe',version:'0.165.0'};
+    };
+    const absent=await adapter.diagnose();
+    assert.equal(absent.connected,false);
+    assert.match(absent.message,/自动查找/);
+    await assert.rejects(adapter.refreshQuota());
+    assert.equal(adapter.status().message,absent.message);
+    ready=true;
+    const connected=await (manual?adapter.diagnose():adapter.refreshQuota());
+    assert.equal(connected.connected,true);
+    assert.equal(connected.cliPath,'installed/codex.exe');
+    assert.equal(connected.capabilities.listThreads,true);
+    assert.equal(connected.capabilities.sendMessage,true);
+    assert.ok(calls.some(c=>c.method==='thread/list'));
+    assert.ok(!calls.some(c=>c.method==='thread/queue/add'));
+  }
+});
+
+test('a saved CLI that passes the version check but fails to start can be replaced automatically',async t=>{
+  const {adapter,calls}=fixture();
+  t.after(()=>adapter.close());
+  adapter.settings=()=>({cliPath:'old/codex.exe'});
+  adapter.discover=async({explicitPath})=>({path:explicitPath||'current/codex.exe',version:'0.165.0'});
+  const create=adapter.createRpc;
+  adapter.createRpc=opts=>opts.cliPath.startsWith('old/')?
+    {...create(opts),start:async()=>{throw Object.assign(Error('unavailable'),{code:'PROCESS_START'});}}:create(opts);
+  assert.equal((await adapter.diagnose()).connected,false);
+  assert.equal((await adapter.refreshQuota()).cliPath,'current/codex.exe');
+  assert.equal(adapter.status().connected,true);
+  assert.ok(!calls.some(c=>c.method==='thread/queue/add'));
+});
+
+test('stale CLI selection falls back on auto refresh and Check connection rescans a live connection', async t => {
+  const {adapter,calls}=fixture();
+  t.after(()=>adapter.close());
+  let current='new/codex.exe', scans=0;
+  adapter.settings=()=>({cliPath:'old/codex.exe'});
+  adapter.discover=async ({explicitPath})=>{
+    if(explicitPath) throw Object.assign(Error('missing'),{code:'CLI_NOT_FOUND'});
+    scans++;
+    return {path:current,version:'0.165.1'};
+  };
+  const rpc=adapter.createRpc();
+  adapter.createRpc=()=>({...rpc});
+  assert.equal((await adapter.refreshQuota()).cliPath,current);
+  await adapter.refreshQuota();
+  assert.equal(scans,1);
+  current='updated/codex.exe';
+  assert.equal((await adapter.diagnose()).cliPath,current);
+  assert.equal(scans,2);
+  adapter.rpc.isAlive=false;
+  assert.equal((await adapter.refreshQuota()).connected,true);
+  assert.equal(scans,3);
+  assert.ok(!calls.some(c=>c.method==='thread/queue/add'));
+});
+
+test('a temporary read conflict when the user changes the same chat retries safely and preserves its identity',async t=>{
+  const {adapter,calls,state}=fixture();
+  t.after(()=>adapter.close());
+  const read=adapter.readTail;
+  adapter.readTail=async()=>{throw Object.assign(Error('busy'),{code:'EBUSY'});};
+  const first=await adapter.observe(fixed);
+  assert.equal(first.status,'waiting_network');
+  adapter.readTail=read;
+  state.records=[event('task_started',{turn_id:'manual'})];
+  assert.equal((await adapter.observe(fixed)).status,'active');
+  state.records.push(event('task_complete',{turn_id:'manual'}));
+  assert.equal((await adapter.observe(fixed)).status,'turn_completed');
+  state.metadataId=other;
+  assert.equal((await adapter.observe(fixed)).status,'needs_attention');
+  assert.ok(calls.filter(c=>c.method==='thread/read').every(c=>c.params.threadId===id));
+  assert.ok(!calls.some(c=>c.method==='thread/queue/add'));
+});
+
 test('diagnose is real RPC discovery; sanitized status does not disclose account or transcript', async () => {
   const { adapter, calls } = fixture(); await adapter.diagnose();
   const status = adapter.status(); assert.equal(status.connected, true); assert.equal(status.plan, 'plus');
@@ -237,8 +346,8 @@ test('known unsupported ordinary questions stop before an answer intent can be c
   assert.equal(observed.status, 'needs_attention'); assert.equal(observed.question.kind, 'ordinary'); assert.match(observed.reason, /普通选择题/u);
   assert.equal(calls.filter(call => call.method === 'thread/queue/add').length, 0); await adapter.close();
 });
-test('a network failure during read-only preflight proves no send and remains retryable', async () => {
-  const { adapter, calls } = fixture({ readError: Object.assign(new Error('connection lost before sending'), { code: 'RPC_TIMEOUT', possibleWrite: false }) });
+for (const code of ['RPC_TIMEOUT','CLI_NOT_FOUND','PROCESS_START','RPC_BUSY']) test(`read-only preflight ${code} proves no send and remains retryable`, async () => {
+  const { adapter, calls } = fixture({ readError: Object.assign(new Error('connection lost before sending'), { code, possibleWrite: false }) });
   const result = await adapter.perform({ id: actionId, type: 'send_message', threadId: id, target: fixed, message: '继续' });
   assert.equal(result.status, 'not_sent'); assert.equal(result.possibleWrite, false); assert.equal(result.threadId, id); assert.equal(result.retryState, 'waiting_network');
   assert.equal(calls.filter(call => call.method === 'thread/queue/add').length, 0); await adapter.close();

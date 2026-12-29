@@ -231,14 +231,11 @@ textarea { resize:vertical; line-height:1.7; min-height:94px; }
 .two-fields { display:flex; gap:16px; margin-top:2px; }
 .two-fields .field { flex:1; min-width:0; margin-bottom:0; }
 #zone-label { margin-top:8px; margin-bottom:18px; }
-.check-row { display:flex; align-items:flex-start; gap:10px; font-size:14px; cursor:pointer; }
-input[type=checkbox]:not(.switch) { width:17px; height:17px; flex:none; margin:4px 0 0; accent-color:var(--accent); cursor:pointer; }
 input[type=checkbox]:disabled { cursor:default; }
-.check-row:has(input:disabled) { cursor:default; color:var(--text-secondary); }
+.task-option:has(input:disabled) { cursor:default; color:var(--text-secondary); }
 .watch-options { padding:17px; margin:2px 0 18px; background:var(--surface-alt); border:1px solid var(--border); border-radius:11px; }
 .watch-options textarea { margin:0 0 16px; }
 .watch-options .field-help { margin-bottom:13px; }
-.enable-row { padding:15px 0 1px; border-top:1px solid var(--border); }
 .form-error { padding:11px 13px; margin-top:14px; color:var(--error); background:var(--error-soft); border:1px solid rgba(var(--shadow-rgb),.06); border-radius:8px; font-size:14px; }
 .dialog-footer { display:flex; flex:none; justify-content:flex-end; gap:10px; padding:17px 26px; border-top:1px solid var(--border); background:var(--surface-solid); }
 .dialog-footer button { min-width:88px; }
@@ -293,7 +290,7 @@ input[type=checkbox]:disabled { cursor:default; }
   .section-toolbar { padding-inline:14px; flex-wrap:wrap; gap:0; }
   .filters { min-height:58px; gap:16px; }
   .filter { font-size:14px; }
-  #pause-all { margin:0 0 10px auto; }
+  .task-tools { margin:0 0 10px auto; }
   .empty-state { min-height:340px; padding-inline:16px; }
   .empty-actions { gap:9px; }
   .empty-actions button { padding-inline:12px; font-size:14px; }

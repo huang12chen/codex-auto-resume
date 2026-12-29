@@ -1,58 +1,69 @@
-<h1 align="center">Codex 定时助手</h1>
-<p align="center">在 Windows 上定时发送 Codex 消息，并按设定条件持续看守聊天。</p>
-<p align="center"><strong>中文</strong> · <a href="README.en.md">English</a></p>
+# Codex Timer Assistant
 
-![任务计划界面，使用模拟数据](assets/screenshot.png)
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-界面截图使用模拟数据。此工具是独立的第三方应用，不属于 OpenAI，也不需要额外的模型 API 密钥。
+**Hit your Codex limit at midnight?** Pick a chat, write the next instruction and let your Windows PC check when Codex can continue.
 
-## 下载
+[Download for Windows x64](https://github.com/huang12chen/codex-timer-assistant/releases/latest) · [Schedule a message](#schedule-a-message) · [Watch a chat](#watch-a-chat)
 
-安装并登录 Codex 桌面应用，然后从 [Releases](https://github.com/huang12chen/codex-timer-assistant/releases) 下载 Windows x64 压缩包。完整解压一次，以后直接打开解压目录内的 `Codex定时助手.exe`。在「连接与设置」检查连接和时区。如未找到 Codex，可在连接详情中选择本机 `codex.exe`。
+Screenshots show v1.0.4 with sample data.
 
-## 怎么使用
+![One of three scheduled messages delivered, with the next send two seconds after the reset](assets/screenshot-en.png)
 
-### 1. 选择聊天
+## Start here
 
-点击「新建任务」，选择「定时发送」或「持续看守」。输入任务名称，然后从本机聊天中选择目标；也可以粘贴 Codex 聊天的深度链接。
+1. Install the Codex desktop app, sign in and open the chat you want to use.
+2. Extract the **entire Windows ZIP** and run `Codex定时助手.exe`. The executable is unsigned. Use the release from this repository or build it yourself.
+3. Open **Settings** and verify the connection and time zone. If the timer opens first, it keeps looking for Codex in the background. Click **Check connection** to scan now. Select `codex.exe` manually only if automatic detection fails.
 
-![新建任务：选择本机聊天](assets/guide-select.png)
+The assistant uses your local Codex sign-in. It needs no separate API key and cannot increase your limits. This is an independent project, unaffiliated with OpenAI.
 
-### 2. 设置时间和内容
+## Schedule a message
 
-设置执行时间和要发送的消息。点击「使用额度刷新时间」可直接填入刷新时间，默认延后 1 分钟，也可以自行修改。确认「保存后启用任务」已勾选，点击「创建并启用」。
+Click **New task → Scheduled message**. Choose a local chat or paste its Codex deep link. The chat ID stays the same when you rename the chat or send another message. A fork or a new chat has its own ID.
 
-![定时发送：设置执行时间和消息](assets/guide-schedule.png)
+![Pick a chat by name, project or ID](assets/guide-select-en.png)
 
-### 3. 需要持续看守时
+**Example in 1.0.4** — You want Codex to fix failing tests, then you want to give it two more chances to continue.
 
-选择「持续看守」，设置看守开始和结束时间，以及需要继续工作时发送的指令；也可以勾选「不限看守时长」。收到目标完成的明确确认后，助手会结束看守。
+1. Click **Use reset time** to fill in the reported reset plus two seconds, or enter a time yourself.
+2. Write the first instruction. Choose **+2 more**, review the follow-up message and click **Create and enable**.
+3. After each confirmed delivery the assistant waits for Codex to report the next five-hour reset. If the time arrives late, the assistant keeps checking. Each follow-up is scheduled two seconds after that reset. A busy chat or exhausted weekly limit delays sending.
 
-![持续看守：设置继续指令和看守时长](assets/guide-watch.png)
+![Choose two extra follow-ups and edit both messages](assets/guide-schedule-en.png)
 
-运行期间请保持电脑开机、未锁屏且不休眠。关闭主窗口后助手仍在托盘；退出助手会停止后续调度。
+**+2 more means three sends in total.** The default is one send. Choose up to ten extra follow-ups. Only the first send includes images (up to eight PNG, JPEG or WebP files). Each schedule is independent. Avoid scheduling the same follow-up twice. Pause the task if you finish early, or turn on cancellation at the weekly reset.
 
-默认跟随系统时区和界面语言，之后可在设置中调整。悬浮球可拖动、点击打开主窗口，右键可关闭。若悬浮球不显示，可先退出助手，再使用压缩包中的 `Try-Software-Rendering.cmd` 启动。
+## Watch a chat
 
-## 功能与限制
+Choose **Watch** if you want the assistant to stop on an explicit completion signal from Codex. Set the duration and continuation message. Watch cannot verify work quality. Fixed-count follow-ups do not check for completion.
 
-- **定时发送**：到时向固定聊天发送文字，可选择、拖入或粘贴最多 8 张 PNG、JPEG 或 WebP 图片。图片实际送达和模型理解仍需实测。
-- **持续看守**：观察所选聊天，根据额度和聊天状态继续工作；收到明确的目标完成确认后停止。助手不独立判断工作质量。长时间运行仍需根据实际环境验证。
-- **额度与记录**：显示可用额度及刷新倒计时；执行记录可筛选、导出和清空，默认保留最近 500 条。
-- **人工处理**：权限请求和已弹出的选择题需要本人处理。发送结果不确定时不会自动重发；核实目标聊天已收到后，可在任务中选择「确认已送达」。
+![Watch options, weekly cancellation and activation](assets/guide-watch-en.png)
 
-程序目前没有数字签名；英文 Windows 和不同电脑环境尚未全部实测。额度、客户端接口和窗口行为可能随 Codex 更新而变化。
+## What happens while you’re away?
 
-## 数据与源码
+- Leave the computer awake and unlocked. Closing the window keeps the assistant in the tray. Quitting stops scheduling. Press `Ctrl + Alt + Shift + S` to pause all tasks.
+- The assistant rechecks quota and chat state before sending. The scheduled time is the earliest check. It waits for a running turn to finish. Approvals and unanswered questions need you.
+- If the previous turn was interrupted before you scheduled your message, the new message can start a fresh turn. A later stop still blocks sending. **Reschedule** lets you choose a new time for an unsent message.
+- An uncertain delivery will not be retried automatically. Check the chat before choosing **Confirm delivered**. Resume the remaining follow-ups manually.
+- New installations start in English and use the computer's time zone. Change either in **Settings**. Drag the floating timer to move it, click to open the window or right-click to hide it.
+- In **All**, choose **Clear completed** to remove sent and completed tasks together. History is kept. Tasks waiting for follow-ups stay on the list.
+- **History** keeps the latest 500 records by default. You can filter, export or clear them. Tasks, images and history are stored under `%APPDATA%\CodexTimerAssistant`. Backups may retain old entries. The assistant does not store your Codex password or token.
 
-任务和记录保存在 `%APPDATA%\CodexTimerAssistant`，与程序文件分开；备份 `.bak` 可能保留旧记录。程序不保存 Codex 账户密码或令牌。快捷键 `Ctrl + Alt + Shift + S` 暂停全部后续操作。
+Codex updates can change the local interfaces. Image delivery, long sessions and Windows configurations vary. Try one short message before leaving a task unattended.
 
-源码运行需要 Node.js 22.12 或更新版本：
+## Update or uninstall
+
+Quit the assistant from the system tray first. To update, extract the new ZIP into a separate folder and run the new executable. To uninstall, remove the extracted folder. Local tasks and settings remain in `%APPDATA%\CodexTimerAssistant`.
+
+## Run from source
+
+Use Node.js 22.12 or later.
 
 ```powershell
-npm install
+npm ci
 npm test
 npm start
 ```
 
-第三方许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)，项目许可见 [LICENSE](LICENSE)。
+[MIT license](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)

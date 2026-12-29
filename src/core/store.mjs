@@ -1,7 +1,7 @@
 import { mkdir, readFile, open, copyFile, rename, unlink, stat, realpath } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ValidationError, TASK_STATES, DEFAULT_SETTINGS, assertJson, clone, validateSettings, textField, normalizeTarget, isThreadId, normalizeAttachments, messageField } from './validation.mjs';
+import { ValidationError, TASK_STATES, DEFAULT_SETTINGS, assertJson, clone, validateSettings, textField, normalizeTarget, isThreadId, normalizeAttachments, messageField, validateRepeat } from './validation.mjs';
 
 export class StoreCorruptionError extends Error {
   constructor(message, options) {
@@ -19,6 +19,11 @@ function validateTask(task) {
     throw new ValidationError('任务记录格式无效');
   }
   task.target = normalizeTarget(task.target);
+  validateRepeat(task);
+  if (task.rescheduledAt !== undefined && (!Number.isSafeInteger(task.rescheduledAt) ||
+      task.rescheduledAt < 0 || task.kind !== 'once')) throw new ValidationError('重新定时记录无效');
+  if (task.cancelOnWeeklyReset !== undefined && typeof task.cancelOnWeeklyReset !== 'boolean') throw new ValidationError('周额度刷新后取消选项无效');
+  if (task.weeklyResetAt !== undefined && task.weeklyResetAt !== null && (!Number.isSafeInteger(task.weeklyResetAt) || task.weeklyResetAt <= 0)) throw new ValidationError('周额度刷新基准无效');
   for (const [key, max] of [['title', 200], ['autoReply', 100000]]) textField(task[key], key, max);
   const attachments=normalizeAttachments(task.attachments);messageField(task.message,attachments);
   for (const key of ['createdAt', 'updatedAt', 'scheduledAt']) {
@@ -235,6 +240,14 @@ export class TaskStore {
 
   removeTask(id) {
     return this._removeTask(id);
+  }
+
+  _removeMatchingTasks(matches) {
+    return this._mutate(document => {
+      const before = document.tasks.length;
+      document.tasks = document.tasks.filter(task => !matches(task));
+      return before - document.tasks.length;
+    });
   }
 
   _removeTask(id, guard = () => {}) {

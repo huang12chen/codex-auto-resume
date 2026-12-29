@@ -4,12 +4,13 @@ import { validateSettings } from '../src/core/validation.mjs';
 import { resolveLanguage, setLanguage, systemMessage, tr } from '../ui/i18n.mjs';
 import { quotaWindowLabel } from '../ui/time.mjs';
 
-test('language follows the system unless the user chooses explicitly', () => {
+test('English is the default and system or Chinese remain explicit choices', () => {
   assert.equal(resolveLanguage('system', 'zh-CN'), 'zh-CN');
   assert.equal(resolveLanguage('system', 'en-US'), 'en');
   assert.equal(resolveLanguage('zh-CN', 'en-US'), 'zh-CN');
   assert.equal(resolveLanguage('en', 'zh-CN'), 'en');
-  assert.equal(validateSettings({}).language, 'system');
+  assert.equal(validateSettings({}).language, 'en');
+  assert.equal(validateSettings({language:'system'}).language, 'system');
   assert.equal(validateSettings({}).timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
   assert.equal(validateSettings({timeZone:'Asia/Shanghai'}).timeZone, 'Asia/Shanghai');
   assert.equal(validateSettings({ language: 'en' }).language, 'en');

@@ -96,14 +96,17 @@ function networkFailure(payload) {
   return /network|connection|timed?\s*out|timeout|ETIMEDOUT|ECONNRESET|ENOTFOUND|DNS|网络|连接中断/iu.test(wording)?{known:false,retryable:false}:null;
 }
 
-export function parseRollout(records, { threadId, expectDoneMarker = false } = {}) {
+export function parseRollout(records, { threadId, expectDoneMarker = false, instructionAt = null } = {}) {
   let state = { threadId, status: 'unknown', reason: '仅能读取持久记录，尚无明确的回合状态证据', goalCompleted: false };
   let running = false, blocker = null, latestFinal = '', goalConfirmed = false, networkRecovery=null, manuallyStopped=false;
+  let priorStop = false;
   const pendingQuestions = new Map();
   const goalCalls = new Map();
   for (const record of records) {
     if (!record || typeof record !== 'object') continue;
     const p = record.payload || {};
+    // Only a terminal interruption of a known turn can predate a new instruction.
+    priorStop = false;
     if (record.type === 'turn_context' && typeof p.turn_id === 'string' && p.turn_id) {
       if (state.lastTurnId && state.lastTurnId !== p.turn_id) {
         running = false; pendingQuestions.clear(); blocker = null; latestFinal = ''; goalConfirmed = false; networkRecovery=null; manuallyStopped=false;
@@ -145,6 +148,11 @@ export function parseRollout(records, { threadId, expectDoneMarker = false } = {
         const text = typeof p.last_agent_message === 'string' ? p.last_agent_message : latestFinal;
         state.goalCompleted = !blocker && (goalConfirmed || (expectDoneMarker && finalLine(text)));
       } else if (type === 'turn_aborted' || type === 'task_aborted') {
+        const stoppedAt = typeof record.timestamp === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(record.timestamp)
+          ? Date.parse(record.timestamp) : NaN;
+        priorStop = running && !blocker && !pendingQuestions.size && p.reason === 'interrupted' &&
+          Boolean(eventTurnId) && eventTurnId === state.lastTurnId && Number.isSafeInteger(instructionAt) &&
+          stoppedAt > 0 && stoppedAt < instructionAt;
         running = false; pendingQuestions.clear(); blocker = 'needs_attention'; networkRecovery=null; manuallyStopped=true;
         state.status = 'needs_attention'; state.reason = '目标回合已被停止，助手不会替本人重新启动'; state.goalCompleted = false;
         if (p.turn_id || p.turnId) state.lastTurnId = clean(p.turn_id || p.turnId, 300);
@@ -173,6 +181,7 @@ export function parseRollout(records, { threadId, expectDoneMarker = false } = {
       } else if (p.type === 'message' && p.role === 'assistant' && p.phase === 'final_answer') latestFinal = textContent(p);
     }
   }
+  if (priorStop) return { threadId, status:'idle', lastTurnId:state.lastTurnId, goalCompleted:false, reason:'上次中断早于本次定时任务，已核对原聊天' };
   const questions = [...pendingQuestions.values()];
   const question = questions.find(item => item.kind === 'permission')
     ?? questions.find(item => item.kind === 'unknown') ?? questions.at(-1);

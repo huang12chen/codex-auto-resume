@@ -29,15 +29,14 @@ test('quota scheduling requires a fresh snapshot and every exhausted bucket to h
     const quota = normalizeQuota({ rateLimits }, NOW-age);
     const connected = next(8) !== 0;
     const stale = next(8) === 0;
-    const bufferMinutes = next(2);
     const windows = [quota.primary, quota.secondary].filter(Boolean);
     const exhausted = windows.filter(window => window.usedPercent === 100);
     const relevant = exhausted.length ? exhausted : windows.slice(0, 1);
-    const deadline = Math.max(...relevant.map(window => window.resetAt ?? -Infinity)) + 60000*bufferMinutes;
+    const deadline = Math.max(...relevant.map(window => window.resetAt ?? -Infinity)) + 2000;
     const expected = connected && !stale && age >= 0 && age <= 45000 &&
       relevant.every(window => window.resetAt !== null) && deadline > NOW ? deadline : null;
     assert.equal(quotaScheduleAt({ connected, capabilities:{readQuota:true}, quota:{...quota,stale} },
-      { now:NOW,bufferMinutes }), expected, `case ${i}`);
+      { now:NOW }), expected, `case ${i}`);
   }
 });
 

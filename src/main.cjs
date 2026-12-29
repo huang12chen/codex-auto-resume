@@ -23,7 +23,7 @@ const allowedFiles = new Set(['index.html','app.js','style.css','ron-theme.css',
 const roleOf = event => event.sender===mainWindow?.webContents?'main':event.sender===orbWindow?.webContents?'orb':null;
 const systemLocale = () => typeof app.getLocale === 'function' ? app.getLocale() : 'zh-CN';
 const uiEnglish = () => {
-  const language = store?.setting('language') || 'zh-CN';
+  const language = store?.setting('language') || 'en';
   return !String(language === 'system' ? systemLocale() : language).toLowerCase().startsWith('zh');
 };
 const appText = (zh,en) => uiEnglish() ? en : zh;
@@ -50,6 +50,9 @@ function createMain() {
     mainWindow.show();
     broadcast();
     if (store.setting('showOrb') && !(SMOKE && process.env.CODEX_TIMER_NO_ORB === '1')) showOrb();
+  });
+  mainWindow.on('focus',()=>{
+    if(!exiting && quotaSync && !adapter.status().connected && !adapter.status().checking)quotaSync.refresh().catch(()=>{});
   });
   mainWindow.loadURL('ctimer://app/index.html');
   mainWindow.on('close',event=>{if(!exiting){event.preventDefault();mainWindow.hide();}});
@@ -202,6 +205,7 @@ async function invoke(method,payload){
     const result=await dialog.showSaveDialog(mainWindow,{title:appText('导出执行记录','Export history'),defaultPath:appText('Codex定时助手-执行记录.json','Codex-Timer-history.json'),filters:[{name:'JSON',extensions:['json']}]});if(result.canceled)return false;
     await fs.promises.writeFile(result.filePath,JSON.stringify({exportedAt:new Date().toISOString(),logs:store.snapshot().logs},null,2),'utf8');return true;
   }
+  if(method==='clearCompleted')return engine.clearCompleted(payload);
   if(method==='clearLogs')return await store.clearLogs();
   if(method==='chooseCli'){
     const result=await dialog.showOpenDialog(mainWindow,{title:appText('选择 Codex CLI 程序','Choose the Codex CLI executable'),properties:['openFile'],filters:[{name:'Codex',extensions:['exe']}]});if(result.canceled)return false;const selected=result.filePaths[0];if(path.basename(selected).toLowerCase()!=='codex.exe')throw new Error(appText('请选择 Codex 安装目录中的 codex.exe','Choose codex.exe from the Codex installation'));await store.updateSettings({cliPath:selected});await adapter.diagnose();return true;
@@ -235,7 +239,7 @@ async function boot(){
   if(SMOKE)adapter=smokeAdapter();else {const {CodexAdapter}=adapterModule;adapter=new CodexAdapter({settings:()=>({...store.readSettings(),language:uiEnglish()?'en':'zh-CN'}),onStatus:()=>broadcast(),openExternal:link=>shell.openExternal(link),nativeScript:path.join(__dirname.replace('app.asar','app.asar.unpacked'),'native','windows.ps1'),dependencies:{resolveImages:refs=>imageStore.resolveForSend(refs)}});}
   engine=new core.TaskEngine({store,adapter,intervalMs:SMOKE?250:5000,confirmationTimeoutMs:90000});await engine.start();
   ipcMain.handle('timer:invoke',async(event,envelope)=>{try{const role=roleOf(event);if(!role||event.senderFrame!==event.sender.mainFrame)throw new Error('请求来源无效');const method=validateCall(envelope?.method,envelope?.payload,role);const value=await invoke(method,envelope.payload);if(!(method==='window'&&envelope.payload?.action?.startsWith('orbDrag')))broadcast();return {ok:true,value};}catch(error){return {ok:false,error:typeof error?.message==='string'?error.message.slice(0,1800):'操作失败'};}});
-  quotaSync=startQuotaSync({read:refreshQuotaAndWake,onError:()=>broadcast()});
+  quotaSync=startQuotaSync({read:refreshQuotaAndWake,connected:()=>adapter.status().connected,onError:()=>broadcast()});
   createMain();setupTray();
   globalShortcut.register('CommandOrControl+Alt+Shift+S',()=>pauseAll(true).catch(error=>{startupError=error.message;broadcast();}));
   broadcastTimer=setInterval(broadcast,1500);broadcastTimer.unref();

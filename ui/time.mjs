@@ -64,17 +64,20 @@ export function quotaResetInfo(connection,key,now=Date.now()){
   if(!isQuotaFresh(connection,now)||!Number.isSafeInteger(resetAt)||resetAt<=0||resetAt>8640000000000000)return{status:'unknown',resetAt:null,remainingMs:null};
   return{status:resetAt>now?'countdown':'checking',resetAt,remainingMs:Math.max(0,resetAt-now)};
 }
-export function quotaScheduleAt(connection,{bufferMinutes=1,now=Date.now()}={}){
-  if(!isQuotaFresh(connection,now)||!Number.isInteger(bufferMinutes)||bufferMinutes<0||bufferMinutes>60)return null;
+export function quotaScheduleAt(connection,{now=Date.now()}={}){
+  if(!isQuotaFresh(connection,now))return null;
   const buckets=[connection.quota.primary,connection.quota.secondary].filter(Boolean);
   const blocked=buckets.filter(bucket=>Number.isFinite(bucket.usedPercent)&&bucket.usedPercent>=100);
-  const candidates=blocked.length?blocked:[connection.quota.primary||connection.quota.secondary].filter(Boolean);
+  const candidates=blocked.length?blocked:[buckets.find(bucket=>bucket.windowDurationMins===300)??buckets[0]].filter(Boolean);
   if(!candidates.length||candidates.some(bucket=>!Number.isSafeInteger(bucket.resetAt)||bucket.resetAt<=0))return null;
-  const scheduledAt=Math.max(...candidates.map(bucket=>bucket.resetAt))+bufferMinutes*60000;
+  const scheduledAt=Math.max(...candidates.map(bucket=>bucket.resetAt))+2000;
   return Number.isSafeInteger(scheduledAt)&&scheduledAt>now&&scheduledAt<=8640000000000000?scheduledAt:null;
 }
 export function isEnabledTask(task){return Boolean(task?.enabled&&!['paused','completed','expired'].includes(task.state));}
 export function taskStatusLabel(task,now=Date.now()){
+  if(task.state==='waiting_network'&&task.lastObservation?.readingHistory)return tr('读取中');
+  if(task.state==='waiting_reset')return tr('等刷新');
+  if(task.state==='expired'&&task.reason==='周额度已刷新，任务已自动取消')return tr('已取消');
   if((task.intents||[]).some(intent=>intent.status==='unknown'))return tr('待确认');
   if(task.state==='completed')return tr(task.kind==='once'?'已发送':'目标完成');
   if(task.state==='paused'&&task.reason==='任务尚未启用')return tr('未启用');

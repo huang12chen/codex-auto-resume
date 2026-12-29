@@ -151,9 +151,16 @@ test('UTF-8 and question tokens crossing small chunks are preserved',async t=>{
 
 test('bounded scan budgets resume without publishing incomplete coverage as idle',async t=>{
   const h=await fixture(t,[meta,start,item('message',{role:'user',content:[{type:'input_image',image_url:'x'.repeat(16000)}]}),event('turn_aborted',{turn_id:'current'})],{maxBytesPerRead:4096});
-  let r=await h.read();assert.equal(r.incomplete,true);
+  let r=await h.read();assert.equal(r.incomplete,true);assert.equal(r.catchingUp,true);
   for(let i=0;i<10&&r.incomplete;i++)r=await h.read();
   assert.equal(r.incomplete,false);assert.equal(state(r).status,'needs_attention');
+});
+
+test('full verification remains bounded independently of incremental reads',async t=>{
+  const h=await fixture(t,[meta,start],{maxBytesPerRead:32,maxVerificationBytes:80});
+  const partial=await h.read();
+  assert.equal(partial.catchingUp,true);
+  await assert.rejects(h.reader(h.file,{threadId:id,verify:true}),/完整核验上限/);
 });
 
 test('invalid complete JSON is rejected and unrelated session identities remain rejected',async t=>{

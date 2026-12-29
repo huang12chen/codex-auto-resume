@@ -134,8 +134,8 @@ async function feed(entry,chunk,threadId){
 
 // One small cache per adapter. Initial indexing has an I/O budget; subsequent
 // polls read only appended bytes. An incomplete line never authorizes a send.
-export function createRolloutReader({roots,maxBytesPerRead=64*1024*1024,chunkBytes=65536,maxFiles=16}={}){
-  for(const value of [maxBytesPerRead,chunkBytes,maxFiles])if(!Number.isSafeInteger(value)||value<1)throw new TypeError('聊天记录读取上限无效');
+export function createRolloutReader({roots,maxBytesPerRead=64*1024*1024,maxVerificationBytes=2*1024*1024*1024,chunkBytes=65536,maxFiles=16}={}){
+  for(const value of [maxBytesPerRead,maxVerificationBytes,chunkBytes,maxFiles])if(!Number.isSafeInteger(value)||value<1)throw new TypeError('聊天记录读取上限无效');
   const entries=new Map(),pending=new Map();
   const read=async(file,{threadId,verify=false}={})=>{
     if(typeof file!=='string'||!path.isAbsolute(file)||path.extname(file).toLowerCase()!=='.jsonl'||!uuid.test(threadId||''))throw new AdapterError('聊天持久记录路径或标识无效','INVALID_TARGET');
@@ -161,14 +161,14 @@ export function createRolloutReader({roots,maxBytesPerRead=64*1024*1024,chunkByt
         // Anchors accelerate observation; they cannot prove the entire prefix
         // was unchanged. Before sending or accepting goal completion, rebuild
         // state from the full file instead of trusting cached authorization.
-        if(verify&&info.size>512*1024*1024)throw fail('聊天记录超过单次完整核验上限，已阻止自动发送');
+        if(verify&&info.size>maxVerificationBytes)throw fail('聊天记录超过单次完整核验上限，已阻止自动发送');
         const stop=verify?info.size:Math.min(info.size,entry.offset+maxBytesPerRead);let bytesRead=0;
         while(entry.offset<stop){
           const buffer=Buffer.alloc(Math.min(chunkBytes,stop-entry.offset));const r=await handle.read(buffer,0,buffer.length,entry.offset);
           if(!r.bytesRead)break;await feed(entry,buffer.subarray(0,r.bytesRead),id);entry.offset+=r.bytesRead;bytesRead+=r.bytesRead;
         }
         const after=await handle.stat();
-        if(after.size<entry.offset||(after.size===info.size&&after.mtimeMs!==info.mtimeMs))throw fail('聊天记录在读取期间发生改写，等待重新核对');
+        if(after.size<entry.offset||(after.size===info.size&&after.mtimeMs!==info.mtimeMs))throw new AdapterError('聊天记录在读取期间发生改写，等待重新核对','ROLLOUT_BUSY');
         entry.size=after.size;entry.mtime=after.mtimeMs;entry.anchor=Buffer.alloc(Math.min(128,entry.offset));
         entry.head=Buffer.alloc(Math.min(256,entry.offset));
         if(entry.head.length)await handle.read(entry.head,0,entry.head.length,0);
@@ -176,7 +176,7 @@ export function createRolloutReader({roots,maxBytesPerRead=64*1024*1024,chunkByt
         const partial=entry.lineBytes>0&&(entry.parser||Buffer.concat(entry.parts).toString('utf8').trim()!=='');
         entries.delete(key);entries.set(key,entry);
         while(entries.size>maxFiles){const first=entries.keys().next().value;entries.get(first)?.parser?.destroy();entries.delete(first);}
-        return{records:structuredClone(entry.records),clientMessageIds:[...entry.clientMessageIds],incomplete:!entry.identified||entry.offset<after.size||Boolean(partial),modifiedAt:after.mtimeMs,bytesRead};
+        return{records:structuredClone(entry.records),clientMessageIds:[...entry.clientMessageIds],catchingUp:!verify&&bytesRead>0&&entry.offset<info.size,incomplete:!entry.identified||entry.offset<after.size||Boolean(partial),modifiedAt:after.mtimeMs,bytesRead};
       }catch(e){entry?.parser?.destroy();entries.delete(key);throw e;}
       finally{await handle.close();}
     })();

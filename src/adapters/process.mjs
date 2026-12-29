@@ -70,12 +70,12 @@ export function versionAtLeast(version, minimum) {
   return true;
 }
 
-export async function discoverCli({ explicitPath = '', platform = process.platform, env = process.env, run = runHidden, exists = async file => { try { await access(file); return (await stat(file)).isFile(); } catch { return false; } } } = {}) {
+export async function discoverCli({ explicitPath = '', excludePath = '', platform = process.platform, env = process.env, run = runHidden, exists = async file => { try { await access(file); return (await stat(file)).isFile(); } catch { return false; } } } = {}) {
   const paths = platform === 'win32' ? path.win32 : path.posix;
   const expected = platform === 'win32' ? 'codex.exe' : 'codex';
   const validate = candidate => typeof candidate === 'string' && paths.isAbsolute(candidate) && paths.basename(candidate).toLowerCase() === expected && !/[\0\r\n"<>|*?]/u.test(candidate);
   const probe = async candidate => {
-    if (!validate(candidate) || !await exists(candidate)) return null;
+    if (!validate(candidate) || (excludePath && paths.relative(excludePath,candidate)==='') || !await exists(candidate)) return null;
     try {
       const result = await run(candidate, ['--version'], { timeoutMs: 4000, maxBytes: 16384 });
       const version = result.exitCode === 0 ? validVersion(result.stdout) : null;

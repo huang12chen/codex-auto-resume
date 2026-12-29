@@ -10,7 +10,7 @@ export class ValidationError extends Error {
 
 export const TASK_STATES = Object.freeze([
   'scheduled', 'watching', 'running', 'waiting_quota', 'waiting_network',
-  'waiting_user', 'needs_attention', 'queued', 'paused', 'completed', 'expired',
+  'waiting_user', 'waiting_reset', 'needs_attention', 'queued', 'paused', 'completed', 'expired',
 ]);
 
 export const DEFAULT_AUTO_REPLY = '根据本聊天已经确认的目标、约束和验收标准，自行比较并选择最合适的方案，简要记录理由后继续执行。普通实现选择无需再次询问我；完成约定目标后停止。';
@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   pausedAll: false, logLimit: 500, pollIntervalMs: 5000,
   autoAnswerOrdinary: true, defaultAutoReply: DEFAULT_AUTO_REPLY,
   showOrb: true, keepAwake: true, startOnLogin: false, glassTransparency: 40,
-  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, cliPath: '', language: 'system',
+  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, cliPath: '', language: 'en',
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -142,7 +142,41 @@ export function validateSettings(patch, base = DEFAULT_SETTINGS) {
   return result;
 }
 
-const EDITABLE = new Set(['title', 'kind', 'target', 'message', 'enabled', 'scheduledAt', 'cutoffAt', 'autoAnswerOrdinary', 'autoReply', 'attachments']);
+function freshWindowReset(status, now, minutes) {
+  const quota = status?.quota, age = now - quota?.readAt;
+  if (!status?.connected || quota?.stale === true || quota?.error || !Number.isFinite(age) || age < 0 || age > 45000) return null;
+  const bucket = [quota.primary, quota.secondary].find(item => item?.windowDurationMins === minutes);
+  return Number.isSafeInteger(bucket?.resetAt) && bucket.resetAt > 0 && bucket.resetAt <= 8640000000000000 - 2000 ? bucket.resetAt : null;
+}
+
+export function weeklyResetAt(status, now) {
+  return freshWindowReset(status, now, 10080);
+}
+
+export function nextRepeatAt(status, now, deliveredAt) {
+  const reset = freshWindowReset(status, now, 300);
+  if (!reset || reset <= now || !Number.isSafeInteger(deliveredAt) || status.quota.readAt < deliveredAt) return null;
+  return reset + 2000;
+}
+
+export function validateRepeat(task) {
+  const {repeatCount = 0, repeatIndex = 0} = task;
+  if (!Number.isInteger(repeatCount) || repeatCount < 0 || repeatCount > 10 ||
+      !Number.isInteger(repeatIndex) || repeatIndex < 0 || repeatIndex > repeatCount) {
+    throw new ValidationError('额外续发次数须为 0 到 10 的整数');
+  }
+  if (repeatCount && (task.kind !== 'once' || task.target.type !== 'fixed')) throw new ValidationError('仅固定聊天的定时发送支持续发');
+  if (repeatCount) textField(task.repeatMessage, '续发内容', 12000);
+  if (task.state === 'waiting_reset' && repeatIndex >= repeatCount) throw new ValidationError('续发等待状态无效');
+}
+
+export function weeklyResetOccurred(task, status, now) {
+  const baseline = task.weeklyResetAt, current = weeklyResetAt(status, now);
+  return task.cancelOnWeeklyReset === true && Number.isSafeInteger(baseline) &&
+    baseline <= now && current !== null && current > baseline && status.quota.readAt >= baseline;
+}
+
+const EDITABLE = new Set(['title', 'kind', 'target', 'message', 'enabled', 'scheduledAt', 'cutoffAt', 'autoAnswerOrdinary', 'autoReply', 'attachments', 'cancelOnWeeklyReset', 'repeatCount', 'repeatMessage']);
 
 export function editableInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ValidationError('任务必须为对象');
@@ -156,18 +190,25 @@ export function newTask(input, now, settings) {
   input = editableInput(input);
   if (!['once', 'watch'].includes(input.kind)) throw new ValidationError('任务模式须为 once 或 watch');
   const enabled = input.enabled ?? false;
+  const cancelOnWeeklyReset = input.cancelOnWeeklyReset ?? false;
+  if (typeof cancelOnWeeklyReset !== 'boolean') throw new ValidationError('周额度刷新后取消须为布尔值');
   const autoAnswerOrdinary = input.autoAnswerOrdinary ?? settings.autoAnswerOrdinary;
   if (typeof enabled !== 'boolean' || typeof autoAnswerOrdinary !== 'boolean') throw new ValidationError('启用和自动回复选项须为布尔值');
   const scheduledAt = timeField(input.scheduledAt, '触发时间', { fallback: input.kind === 'watch' ? now : undefined });
   const cutoffAt = timeField(input.cutoffAt, '截止时间', { nullable: true, fallback: input.kind === 'watch' ? now + 8 * 3600000 : null });
   const attachments=normalizeAttachments(input.attachments);
   if (cutoffAt !== null && (cutoffAt <= now || cutoffAt <= scheduledAt)) throw new ValidationError('截止时间须晚于当前时间和触发时间');
-  return {
+  const repeatCount = input.repeatCount === undefined ? 0 : input.repeatCount;
+  const repeatMessage = repeatCount ? textField(input.repeatMessage ?? (settings.language === 'en' ? 'Continue the tasks already agreed in this chat.' : '继续完成本聊天已经确认的任务。'), '续发内容', 12000) : '';
+  const task = {
+    repeatCount, repeatMessage, repeatIndex: 0,
     id: randomUUID(), title: textField(input.title ?? (input.kind === 'watch' ? '持续看守' : '定时发送'), '任务名称', 200),
     kind: input.kind, target: normalizeTarget(input.target), message: messageField(input.message,attachments), attachments,
-    enabled, state: enabled ? (input.kind === 'once' ? 'scheduled' : 'watching') : 'paused',
+    enabled, cancelOnWeeklyReset, weeklyResetAt:null, state: enabled ? (input.kind === 'once' ? 'scheduled' : 'watching') : 'paused',
     reason: enabled ? '等待计划执行' : '任务尚未启用', scheduledAt, cutoffAt,
     autoAnswerOrdinary, autoReply: textField(input.autoReply ?? settings.defaultAutoReply, '普通问题回复', 100000),
     createdAt: now, updatedAt: now, nextAttemptAt: null, networkAttempts: 0, lastObservation: null, intents: [], blocker: null,
   };
+  validateRepeat(task);
+  return task;
 }

@@ -1,6 +1,6 @@
 {
   "name": "codex-timer-assistant",
-  "version": "1.0.1",
+  "version": "1.0.4",
   "private": true,
   "description": "面向 Codex 用户的本地定时与任务看守助手",
   "main": "src/main.cjs",
@@ -33,6 +33,7 @@
       "assets/**/*",
       "package.json",
       "README.md",
+      "README.zh-CN.md",
       "LICENSE",
       "THIRD-PARTY-NOTICES.md"
     ],
