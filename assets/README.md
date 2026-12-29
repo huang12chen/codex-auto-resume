@@ -9,4 +9,4 @@ These examples use sample chats and quota data. Open a screenshot to view it at 
 | Set the first prompt and follow-ups | [Scheduled message](guide-schedule-en.png) | [定时发送](guide-schedule.png) |
 | Watch for a completion signal | [Watch](guide-watch-en.png) | [持续看守](guide-watch.png) |
 
-[Download for Windows](https://github.com/huang12chen/codex-auto-resume/releases/latest) · [Setup guide](../README.md#start-here)
+[Download for Windows](https://github.com/huang12chen/codex-auto-resume/releases/latest) · [Setup guide](../README.md#install-on-windows)

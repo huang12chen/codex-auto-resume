@@ -6,21 +6,50 @@
 
 比如你想让 Codex 接着修测试，就选中那条聊天，写下「继续修复失败的测试，修好后跑一遍完整测试」。到点后助手会先核对额度和聊天状态。周额度仍然用尽就继续等，送达结果不明确就停下，避免重复发送。
 
-[下载 Windows x64 版](https://github.com/huang12chen/codex-auto-resume/releases/latest) · [定时发送](#定时发送) · [反馈问题](https://github.com/huang12chen/codex-auto-resume/issues)
+[下载 Windows x64 压缩包 · v1.0.4](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip) · [安装步骤](#windows-安装) · [AI 安装指令](#让-ai-帮你安装) · [定时发送](#定时发送) · [反馈问题](https://github.com/huang12chen/codex-auto-resume/issues)
 
 请保持电脑唤醒且未锁屏，助手可以留在托盘运行。无需另填 API 密钥。
 
-![在原聊天安排下一条指令，等额度恢复后发送](assets/codex-auto-resume.gif)
+![在原聊天安排下一条指令，等额度恢复后发送](assets/codex-auto-resume-zh-CN.gif)
 
-[下载 15 秒英文演示视频（MP4）](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Auto-Resume.mp4) · 演示使用示例聊天，额度刷新和消息送达为模拟。
+[下载 15 秒英文演示视频（MP4）](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Auto-Resume.mp4) · 图中使用示例聊天，模拟了额度刷新和消息送达。
 
-## 第一次使用
+## Windows 安装
 
-1. 安装并登录官方 Codex 桌面应用，打开要继续的聊天。
-2. 完整解压 Windows ZIP，双击 `Codex定时助手.exe`。程序暂时没有数字签名，建议从本仓库下载或自行构建。
-3. 进入 **Settings → Language** 选择简体中文。检查连接和计划时区。先开助手也可以，它会在后台持续查找 Codex。点「检查连接」可立即重扫，自动查找失败时再手动选择 `codex.exe`。
+**适用于 Windows x64，解压即可使用。** 无需安装 Node.js 或填写 API 密钥。先登录 Codex 桌面应用，打开要继续的聊天。
 
-助手使用本机 Codex 登录状态。它不能增加额度或绕过限制。本项目由第三方独立开发，与 OpenAI 无隶属关系。
+1. [直接下载 v1.0.4 Windows x64 压缩包](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip)。也可以在[最新版发布页](https://github.com/huang12chen/codex-auto-resume/releases/latest)展开 **Assets**，选择以 `Windows-x64.zip` 结尾的文件。**Source code** 是开发用的源码包。
+2. 右键点击下载的 ZIP，选择「全部解压」，解压到一个新文件夹。请保留文件夹里的全部内容。
+3. 打开解压目录，双击 **`Codex定时助手.exe`**。首次启动时界面显示 **Codex Timer Assistant**，可在 **Settings → Language** 里选「简体中文」。程序尚未签名，若 Windows 拦截，请先查看具体提示。
+
+### 让 AI 帮你安装
+
+<details>
+<summary>展开并复制安装指令，发给 Codex 或其他能操作本机文件的 AI 助手</summary>
+
+需要 AI 助手能在这台 Windows 电脑上下载和解压文件。安装完成后，你可以先检查文件夹，再自行启动程序。
+
+```text
+请在我的 Windows x64 电脑上安装 Codex Auto Resume。
+只从以下 GitHub 接口获取最新稳定版：
+https://api.github.com/repos/huang12chen/codex-auto-resume/releases/latest
+在 assets 里找到唯一以 Windows-x64.zip 结尾的文件，
+通过该文件的 browser_download_url 下载，跳过源码包。
+对照该附件的 digest 核验 SHA-256。缺少校验值或不一致时停止。
+完整解压到 %LOCALAPPDATA%\Programs\CodexAutoResume 下以版本号命名的新文件夹。
+不要覆盖已有目录，不要更改现有任务、设置或系统安全选项。
+确认目录中有 Codex定时助手.exe 和 resources\app.asar，
+告诉我版本号、核验过的哈希值和程序完整路径。未签名程序由我自行启动。
+不要打开聊天、创建任务或发送消息。
+```
+
+</details>
+
+### 确认连接
+
+在「任务计划」看到「已连接本机 Codex」和剩余额度后，去「连接与设置」核对计划时区。先打开助手也可以，它会在后台继续搜索 Codex。点「检查连接」可立即重扫，自动查找失败时再手动选择 `codex.exe`。
+
+助手使用本机 Codex 登录状态，不能增加额度或绕过限制。本项目由第三方独立开发，与 OpenAI 无隶属关系。
 
 ![首次消息已送达，下一条安排在额度刷新后两秒](assets/screenshot.png)
 

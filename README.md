@@ -6,7 +6,7 @@
 
 For example, queue *“Continue fixing the failing tests, then run the full suite.”* If the weekly limit is still exhausted, the app waits. If delivery is unclear, it stops so you can check before sending again.
 
-[Download for Windows x64](https://github.com/huang12chen/codex-auto-resume/releases/latest) · [Schedule a message](#schedule-a-message) · [Report an issue](https://github.com/huang12chen/codex-auto-resume/issues)
+[Download Windows x64 ZIP · v1.0.4](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip) · [Install](#install-on-windows) · [AI install prompt](#install-with-an-ai-agent) · [Schedule a message](#schedule-a-message) · [Report an issue](https://github.com/huang12chen/codex-auto-resume/issues)
 
 Keep your PC awake and unlocked with the assistant running in the system tray. No separate API key is required.
 
@@ -14,11 +14,39 @@ Keep your PC awake and unlocked with the assistant running in the system tray. N
 
 [Download the 15-second demo (MP4)](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Auto-Resume.mp4) · Sample chat with a simulated quota reset and delivery.
 
-## Start here
+## Install on Windows
 
-1. Install the Codex desktop app, sign in and open the chat you want to use.
-2. Extract the **entire Windows ZIP** and run `Codex定时助手.exe`. The executable is unsigned. Use the release from this repository or build it yourself.
-3. Open **Settings** and verify the connection and time zone. If the timer opens first, it keeps looking for Codex in the background. Click **Check connection** to scan now. Select `codex.exe` manually only if automatic detection fails.
+**Windows x64 · Portable ZIP · No Node.js or API key required.** Sign in to the Codex desktop app and open the chat you want to continue.
+
+1. [Download the Windows x64 ZIP for v1.0.4](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip). On the [latest release page](https://github.com/huang12chen/codex-auto-resume/releases/latest), open **Assets** and choose the file ending in `Windows-x64.zip`. **Source code** contains the developer files.
+2. Right-click the ZIP in File Explorer and select **Extract All**. Choose a new folder and keep all the extracted files together.
+3. Open the folder and double-click **`Codex定时助手.exe`**. The English interface calls it **Codex Timer Assistant**. The executable is unsigned. If Windows blocks it, review the warning before proceeding.
+
+### Install with an AI agent
+
+<details>
+<summary>Copy a prompt for Codex or another agent with local Windows file access</summary>
+
+Paste this into an agent that can download and extract files on your PC. You can review the folder before opening the app.
+
+```text
+Set up Codex Auto Resume on my Windows x64 PC.
+Use only https://api.github.com/repos/huang12chen/codex-auto-resume/releases/latest
+Select the single Windows-x64.zip asset from that stable release.
+Download it from its GitHub browser_download_url. Skip source archives.
+Verify its SHA-256 against the asset digest. Stop if missing or different.
+Extract all files to a new versioned folder under %LOCALAPPDATA%\Programs\CodexAutoResume.
+Never overwrite an existing folder or change my tasks, settings or security controls.
+Check for Codex定时助手.exe and resources\app.asar. Report the version,
+verified hash and full executable path. Leave launching the unsigned app to me.
+Do not open chats, create tasks or send messages.
+```
+
+</details>
+
+### Check the connection
+
+Look for **Connected to Codex** and your usage limits on **Tasks**. Check the time zone in **Settings**. If the timer opened first, it keeps looking for Codex. Use **Check connection** to scan again. Select `codex.exe` manually only if detection fails.
 
 The assistant uses your local Codex sign-in and cannot increase your limits. This is an independent project, unaffiliated with OpenAI.
 
