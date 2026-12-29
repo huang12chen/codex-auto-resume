@@ -3,6 +3,13 @@ node_modules/
 dist/
 artifacts/
 .runtime/
+# Never commit local Codex profiles, exported settings or task backups.
+.codex/
+CodexTimerAssistant/
+state.json
+state.json.*
+.env
+.env.local
 *.log
 progress.md
 findings.md
