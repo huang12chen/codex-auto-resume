@@ -1,12 +1,14 @@
-# Codex Timer Assistant
+# Codex Timer Assistant for Windows
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-**Hit your Codex limit at midnight?** Pick a chat, write the next instruction and let your Windows PC check when Codex can continue.
+**Resume a Codex chat after your 5-hour limit resets.** Pick a chat before bed and write the next prompt. When your quota resets, the app checks that Codex can accept work and sends your prompt to the same chat.
+
+For example, queue *“Continue fixing the failing tests, then run the full suite.”* If the weekly limit is still exhausted, the app waits. If delivery is unclear, it stops so you can check before sending again.
 
 [Download for Windows x64](https://github.com/huang12chen/codex-timer-assistant/releases/latest) · [Schedule a message](#schedule-a-message) · [Watch a chat](#watch-a-chat)
 
-Screenshots show v1.0.4 with sample data.
+Keep your PC awake and unlocked with the assistant running in the system tray. No separate API key is required. The screenshots use sample data.
 
 ![One of three scheduled messages delivered, with the next send two seconds after the reset](assets/screenshot-en.png)
 
@@ -16,7 +18,7 @@ Screenshots show v1.0.4 with sample data.
 2. Extract the **entire Windows ZIP** and run `Codex定时助手.exe`. The executable is unsigned. Use the release from this repository or build it yourself.
 3. Open **Settings** and verify the connection and time zone. If the timer opens first, it keeps looking for Codex in the background. Click **Check connection** to scan now. Select `codex.exe` manually only if automatic detection fails.
 
-The assistant uses your local Codex sign-in. It needs no separate API key and cannot increase your limits. This is an independent project, unaffiliated with OpenAI.
+The assistant uses your local Codex sign-in and cannot increase your limits. This is an independent project, unaffiliated with OpenAI.
 
 ## Schedule a message
 
@@ -24,7 +26,7 @@ Click **New task → Scheduled message**. Choose a local chat or paste its Codex
 
 ![Pick a chat by name, project or ID](assets/guide-select-en.png)
 
-**Example in 1.0.4** — You want Codex to fix failing tests, then you want to give it two more chances to continue.
+**To schedule two more follow-ups** after the first prompt, follow these steps.
 
 1. Click **Use reset time** to fill in the reported reset plus two seconds, or enter a time yourself.
 2. Write the first instruction. Choose **+2 more**, review the follow-up message and click **Create and enable**.
