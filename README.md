@@ -1,4 +1,4 @@
-# Codex Timer Assistant for Windows
+# Codex Auto Resume for Windows
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -6,7 +6,7 @@
 
 For example, queue *“Continue fixing the failing tests, then run the full suite.”* If the weekly limit is still exhausted, the app waits. If delivery is unclear, it stops so you can check before sending again.
 
-[Download for Windows x64](https://github.com/huang12chen/codex-timer-assistant/releases/latest) · [Schedule a message](#schedule-a-message) · [Watch a chat](#watch-a-chat)
+[Download for Windows x64](https://github.com/huang12chen/codex-auto-resume/releases/latest) · [Schedule a message](#schedule-a-message) · [Report an issue](https://github.com/huang12chen/codex-auto-resume/issues)
 
 Keep your PC awake and unlocked with the assistant running in the system tray. No separate API key is required. The screenshots use sample data.
 

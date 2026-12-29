@@ -1,4 +1,4 @@
-# Codex 定时助手 Windows 版
+# Codex 自动续跑助手 Windows 版
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
@@ -6,7 +6,7 @@
 
 比如你想让 Codex 接着修测试，就选中那条聊天，写下「继续修复失败的测试，修好后跑一遍完整测试」。到点后助手会先核对额度和聊天状态。周额度仍然用尽就继续等，送达结果不明确就停下，避免重复发送。
 
-[下载 Windows x64 版](https://github.com/huang12chen/codex-timer-assistant/releases/latest) · [定时发送](#定时发送) · [持续看守](#持续看守)
+[下载 Windows x64 版](https://github.com/huang12chen/codex-auto-resume/releases/latest) · [定时发送](#定时发送) · [反馈问题](https://github.com/huang12chen/codex-auto-resume/issues)
 
 请保持电脑唤醒且未锁屏，助手可以留在托盘运行。无需另填 API 密钥。下方截图使用示例数据。
 
