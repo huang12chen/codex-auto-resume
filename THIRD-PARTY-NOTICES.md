@@ -1,5 +1,9 @@
 # Third-party notices
 
+[Icons](#lucide-icons) · [Glass effects in older releases](#liquid-glass-displacement-and-filter-pipeline) · [Chat history reader](#streaming-json-lifecycle-reader) · [Image metadata](#image-dimension-parser)
+
+The project [MIT license](LICENSE) covers the assistant's own code. The notices below cover third-party components.
+
 ## Lucide icons
 
 Source: https://github.com/lucide-icons/lucide/tree/2ca268e74888d3506b3319fb8f94aaaaf70ceca9
