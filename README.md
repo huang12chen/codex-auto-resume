@@ -8,9 +8,11 @@ For example, queue *“Continue fixing the failing tests, then run the full suit
 
 [Download for Windows x64](https://github.com/huang12chen/codex-auto-resume/releases/latest) · [Schedule a message](#schedule-a-message) · [Report an issue](https://github.com/huang12chen/codex-auto-resume/issues)
 
-Keep your PC awake and unlocked with the assistant running in the system tray. No separate API key is required. The screenshots use sample data.
+Keep your PC awake and unlocked with the assistant running in the system tray. No separate API key is required.
 
-![One of three scheduled messages delivered, with the next send two seconds after the reset](assets/screenshot-en.png)
+![Choose a Codex chat and schedule a follow-up for the next quota reset](assets/codex-auto-resume.gif)
+
+[Download the 15-second demo (MP4)](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Auto-Resume.mp4) · Sample chat with a simulated quota reset and delivery.
 
 ## Start here
 
@@ -19,6 +21,8 @@ Keep your PC awake and unlocked with the assistant running in the system tray. N
 3. Open **Settings** and verify the connection and time zone. If the timer opens first, it keeps looking for Codex in the background. Click **Check connection** to scan now. Select `codex.exe` manually only if automatic detection fails.
 
 The assistant uses your local Codex sign-in and cannot increase your limits. This is an independent project, unaffiliated with OpenAI.
+
+![One of three scheduled messages delivered, with the next send two seconds after the reset](assets/screenshot-en.png)
 
 ## Schedule a message
 

@@ -8,9 +8,11 @@
 
 [下载 Windows x64 版](https://github.com/huang12chen/codex-auto-resume/releases/latest) · [定时发送](#定时发送) · [反馈问题](https://github.com/huang12chen/codex-auto-resume/issues)
 
-请保持电脑唤醒且未锁屏，助手可以留在托盘运行。无需另填 API 密钥。下方截图使用示例数据。
+请保持电脑唤醒且未锁屏，助手可以留在托盘运行。无需另填 API 密钥。
 
-![首次消息已送达，下一条安排在额度刷新后两秒](assets/screenshot.png)
+![在原聊天安排下一条指令，等额度恢复后发送](assets/codex-auto-resume.gif)
+
+[下载 15 秒英文演示视频（MP4）](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Auto-Resume.mp4) · 演示使用示例聊天，额度刷新和消息送达为模拟。
 
 ## 第一次使用
 
@@ -19,6 +21,8 @@
 3. 进入 **Settings → Language** 选择简体中文。检查连接和计划时区。先开助手也可以，它会在后台持续查找 Codex。点「检查连接」可立即重扫，自动查找失败时再手动选择 `codex.exe`。
 
 助手使用本机 Codex 登录状态。它不能增加额度或绕过限制。本项目由第三方独立开发，与 OpenAI 无隶属关系。
+
+![首次消息已送达，下一条安排在额度刷新后两秒](assets/screenshot.png)
 
 ## 定时发送
 
