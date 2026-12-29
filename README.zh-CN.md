@@ -12,7 +12,7 @@
 
 ![在原聊天安排下一条指令，等额度恢复后发送](assets/codex-auto-resume-zh-CN.gif)
 
-[下载 15 秒英文演示视频（MP4）](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Auto-Resume.mp4) · 图中使用示例聊天，模拟了额度刷新和消息送达。
+[下载 15 秒英文演示视频（MP4）](https://raw.githubusercontent.com/huang12chen/codex-auto-resume/main/assets/Codex-Auto-Resume.mp4) · 图中使用示例聊天，模拟了额度刷新和消息送达。
 
 ## Windows 安装
 

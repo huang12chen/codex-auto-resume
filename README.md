@@ -1,6 +1,6 @@
 # Codex Auto Resume for Windows
 
-<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">Simplified Chinese</a></p>
 
 **Resume a Codex chat after your 5-hour limit resets.** Pick a chat before bed and write the next prompt. When your quota resets, the app checks that Codex can accept work and sends your prompt to the same chat.
 
@@ -12,7 +12,7 @@ Keep your PC awake and unlocked with the assistant running in the system tray. N
 
 ![Choose a Codex chat and schedule a follow-up for the next quota reset](assets/codex-auto-resume.gif)
 
-[Download the 15-second demo (MP4)](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Auto-Resume.mp4) · Sample chat with a simulated quota reset and delivery.
+[Download the 15-second demo (MP4)](https://raw.githubusercontent.com/huang12chen/codex-auto-resume/main/assets/Codex-Auto-Resume.mp4) · Sample chat with a simulated quota reset and delivery.
 
 ## Install on Windows
 
@@ -20,7 +20,7 @@ Keep your PC awake and unlocked with the assistant running in the system tray. N
 
 1. [Download the Windows x64 ZIP for v1.0.4](https://github.com/huang12chen/codex-auto-resume/releases/download/v1.0.4/Codex-Timer-Assistant-1.0.4-Windows-x64.zip). On the [latest release page](https://github.com/huang12chen/codex-auto-resume/releases/latest), open **Assets** and choose the file ending in `Windows-x64.zip`. **Source code** contains the developer files.
 2. Right-click the ZIP in File Explorer and select **Extract All**. Choose a new folder and keep all the extracted files together.
-3. Open the folder and double-click **`Codex定时助手.exe`**. The English interface calls it **Codex Timer Assistant**. The executable is unsigned. If Windows blocks it, review the warning before proceeding.
+3. Open the extracted folder and double-click the **Application** whose name begins with `Codex`. It sits next to the `resources` folder. The executable is unsigned. If Windows blocks it, review the warning before proceeding.
 
 ### Install with an AI agent
 
@@ -37,8 +37,8 @@ Download it from its GitHub browser_download_url. Skip source archives.
 Verify its SHA-256 against the asset digest. Stop if missing or different.
 Extract all files to a new versioned folder under %LOCALAPPDATA%\Programs\CodexAutoResume.
 Never overwrite an existing folder or change my tasks, settings or security controls.
-Check for Codex定时助手.exe and resources\app.asar. Report the version,
-verified hash and full executable path. Leave launching the unsigned app to me.
+Check for exactly one top-level Codex*.exe and resources\app.asar.
+Report the version, verified hash and full executable path. Leave launching the unsigned app to me.
 Do not open chats, create tasks or send messages.
 ```
 
